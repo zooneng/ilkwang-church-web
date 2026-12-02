@@ -436,25 +436,35 @@ export function SiteHeader({
               <Link
                 href="/"
                 onClick={() => setMobileOpen(false)}
-                className="inline-flex items-center sm:items-end select-none gap-2"
+                className={`inline-flex items-center ${
+                  slogan.trim() ? "sm:items-start" : "sm:items-center"
+                } select-none gap-2 sm:gap-2.5`}
               >
-                <div className="shrink-0 w-[26px] h-[37px] sm:w-[28px] sm:h-[40px] mb-0 sm:mb-[4px]">
-                  <img
-                    src={logoUrl || "/gapck-logo.svg"}
-                    alt={churchName}
-                    className="w-full h-full object-contain block"
-                  />
-                </div>
-                <div className="flex flex-col items-start leading-none pt-0 sm:pt-[7px]">
+                <img
+                  src={logoUrl || "/gapck-logo.svg"}
+                  alt={churchName}
+                  width={101}
+                  height={144}
+                  className={`shrink-0 w-auto max-w-[160px] object-contain block ${
+                    slogan.trim()
+                      ? "h-[37px] sm:h-[47px] sm:mt-[0.5px]"
+                      : "h-[37px] sm:h-[40px]"
+                  }`}
+                />
+                <div className="flex flex-col items-start leading-none">
+                  {Boolean(slogan.trim()) && (
+                    <span
+                      className={`hidden sm:block font-nanum text-[11px] leading-none tracking-[0.03em] whitespace-nowrap transition-colors duration-300 ${
+                        isSolid ? "text-gray-600" : "text-white/85"
+                      }`}
+                    >
+                      {slogan}
+                    </span>
+                  )}
                   <span
-                    className={`hidden sm:block font-nanum text-[11px] tracking-[0.03em] whitespace-nowrap transition-colors duration-300 ${
-                      isSolid ? "text-gray-600" : "text-white/85"
-                    }`}
-                  >
-                    {slogan}
-                  </span>
-                  <span
-                    className={`font-noto-black text-[25px] sm:text-[30px] leading-none -translate-y-[1px] sm:translate-y-0 sm:mt-[5px] whitespace-nowrap transition-colors duration-300 ${
+                    className={`font-noto-black text-[25px] sm:text-[30px] leading-none -translate-y-[1px] sm:translate-y-0 ${
+                      slogan.trim() ? "sm:mt-[5px]" : ""
+                    } whitespace-nowrap transition-colors duration-300 ${
                       isSolid ? "text-[#1a2744]" : "text-white"
                     }`}
                   >

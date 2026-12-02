@@ -42,22 +42,34 @@ export function SiteFooter({
           <div className="mb-3">
             <Link
               href="/"
-              className="inline-flex items-center select-none gap-2.5"
+              className={`inline-flex ${
+                churchInfo.slogan?.trim() ? "items-start" : "items-center"
+              } select-none gap-2.5`}
             >
-              <div className="shrink-0 w-[28px] h-[40px]">
-                <img
-                  src={churchInfo.logoUrl?.trim() || "/gapck-logo.svg"}
-                  alt={churchInfo.name}
-                  className="w-[28px] h-[40px] object-contain block"
-                />
-              </div>
+              <img
+                src={churchInfo.logoUrl?.trim() || "/gapck-logo.svg"}
+                alt={churchInfo.name}
+                width={101}
+                height={144}
+                className={`shrink-0 w-auto max-w-[160px] object-contain block ${
+                  churchInfo.slogan?.trim()
+                    ? "h-[45px] sm:h-[47px] mt-[0.5px]"
+                    : "h-[38px] sm:h-[40px]"
+                }`}
+              />
               <div className="flex flex-col items-start leading-none">
                 {Boolean(churchInfo.slogan?.trim()) && (
-                  <span className="font-nanum text-[11px] text-white/85 tracking-[0.03em] mb-[5px]">
+                  <span className="font-nanum text-[11px] leading-none text-white/85 tracking-[0.03em] mb-[5px]">
                     {churchInfo.slogan}
                   </span>
                 )}
-                <span className="font-noto-black text-[28px] sm:text-[30px] leading-none -translate-y-[1px] text-white">
+                <span
+                  className={`font-noto-black text-[28px] sm:text-[30px] leading-none ${
+                    churchInfo.slogan?.trim()
+                      ? "translate-y-0"
+                      : "-translate-y-[1px]"
+                  } text-white whitespace-nowrap`}
+                >
                   {churchInfo.name}
                 </span>
               </div>
