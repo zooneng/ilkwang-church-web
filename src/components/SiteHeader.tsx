@@ -203,21 +203,35 @@ export function SiteHeader({
           }
         }}
       >
-        {/* Top Navy Notice Bar (Public pages at top of scroll only) */}
-        {!forceSolid && (
+        {/* Top Navy Notice Bar (Visible on both Mobile & Desktop at top of scroll) */}
+        {!forceSolid && activeNotice.trim().length > 0 && (
           <div
-            className={`hidden md:block bg-[#1a2744] border-b border-white/10 transition-all duration-300 ${
+            className={`bg-[#121e36] border-b border-white/15 transition-all duration-300 ${
               scrolled
-                ? "h-0 opacity-0 overflow-hidden border-none"
-                : "h-9 opacity-100"
+                ? "max-h-0 py-0 opacity-0 overflow-hidden border-none"
+                : "max-h-28 opacity-100"
             }`}
           >
-            <div className="max-w-[1400px] mx-auto px-6 h-9 relative flex items-center justify-between gap-4">
-              <div className="hidden xl:flex items-center gap-2 text-[11px] text-[#6dbf73] font-semibold shrink-0 whitespace-nowrap">
+            {/* Mobile (< 768px): Large, High-Contrast Full-Width Notice */}
+            <div className="md:hidden px-4 py-2.5 flex items-center justify-center">
+              <p
+                className={`${
+                  mobileLargeMode
+                    ? "text-[18px] font-black text-[#FFF8E1]"
+                    : "text-[16px] font-extrabold text-white"
+                } leading-snug text-center break-keep line-clamp-2`}
+              >
+                {activeNotice.replace(/\s*·\s*/g, ", ")}
+              </p>
+            </div>
+
+            {/* Tablet & Desktop (>= 768px) */}
+            <div className="hidden md:flex max-w-[1400px] mx-auto px-6 h-10 relative items-center justify-between gap-4">
+              <div className="hidden xl:flex items-center gap-2 text-xs text-[#6dbf73] font-semibold shrink-0 whitespace-nowrap">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#6dbf73]" />
                 <span>{shortAddress}</span>
               </div>
-              <p className="min-w-0 flex-1 mr-4 lg:mr-0 lg:flex-none lg:absolute lg:left-1/2 lg:-translate-x-1/2 text-white/75 text-xs tracking-wider whitespace-nowrap truncate lg:max-w-[460px] xl:max-w-[520px]">
+              <p className="min-w-0 flex-1 mr-4 lg:mr-0 lg:flex-none lg:absolute lg:left-1/2 lg:-translate-x-1/2 text-white/90 text-[13px] lg:text-sm font-semibold tracking-wide whitespace-nowrap truncate lg:max-w-[500px] xl:max-w-[580px]">
                 {activeNotice}
               </p>
               <div className="ml-auto flex items-center gap-4 shrink-0 whitespace-nowrap">
@@ -231,13 +245,13 @@ export function SiteHeader({
                 )}
                 <Link
                   href="/about/location"
-                  className="text-white/75 hover:text-white text-xs transition-colors whitespace-nowrap"
+                  className="text-white/80 hover:text-white text-xs transition-colors whitespace-nowrap"
                 >
                   오시는 길
                 </Link>
                 <Link
                   href="/contact"
-                  className="text-white/75 hover:text-white text-xs transition-colors whitespace-nowrap"
+                  className="text-white/80 hover:text-white text-xs transition-colors whitespace-nowrap"
                 >
                   문의하기
                 </Link>

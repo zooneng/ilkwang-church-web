@@ -81,7 +81,13 @@ export function MobileLargeModeHome({
           100% synced with live content.navigation categories & items
          ========================================================= */}
       <div className="md:hidden bg-[#F4F7F5]">
-        <section className="relative pt-[76px] pb-4 px-4 bg-[#1a2744] overflow-hidden">
+        <section
+          className={`relative ${
+            topBannerNotices.some((line) => line.trim().length > 0)
+              ? "pt-[134px]"
+              : "pt-[76px]"
+          } pb-4 px-4 bg-[#1a2744] overflow-hidden`}
+        >
           <img
             src={churchInfo.heroBackgroundUrl?.trim() || "/c01/Hero001.png"}
             alt=""
@@ -89,18 +95,18 @@ export function MobileLargeModeHome({
             className="absolute inset-0 w-full h-full object-cover opacity-25"
           />
           <div className="relative z-10 border-t border-white/15 pt-3 flex items-center justify-between gap-2">
-            <p className="text-white/95 text-[16px] font-extrabold tracking-tight break-keep">
+            <p className="text-white/95 text-[18px] font-black tracking-tight break-keep">
               {churchInfo.sundaySummary.replace(/\s*·\s*/g, ", ")}
             </p>
-            <span className="shrink-0 px-2.5 py-1 rounded-full bg-[#2E7D32] text-white text-[12px] font-black">
+            <span className="shrink-0 px-2.5 py-1 rounded-full bg-[#2E7D32] text-white text-[13px] font-black">
               큰 글자 모드
             </span>
           </div>
 
-          {specialMobileNotice && (
+          {specialMobileNotice && topBannerNotices.length > 1 && (
             <Link
               href="/news"
-              className="relative z-10 mt-3 block rounded-xl bg-white/14 border border-white/25 px-3.5 py-2.5 text-[16px] font-bold text-white leading-snug break-keep"
+              className="relative z-10 mt-3 block rounded-xl bg-white/16 border border-white/30 px-4 py-3 text-[18px] font-black text-white leading-snug break-keep"
             >
               {specialMobileNotice}
             </Link>

@@ -40,8 +40,8 @@ export function SubpageHero({
       <div
         className={`relative flex items-end overflow-hidden ${
           mobileLargeMode
-            ? "min-h-[196px] md:min-h-[400px] lg:min-h-[460px] pt-24 md:pt-28"
-            : "min-h-[300px] sm:min-h-[400px] lg:min-h-[460px] pt-28"
+            ? "min-h-[236px] md:min-h-[400px] lg:min-h-[460px] pt-36 md:pt-32"
+            : "min-h-[320px] sm:min-h-[400px] lg:min-h-[460px] pt-36 sm:pt-32"
         }`}
       >
         <img

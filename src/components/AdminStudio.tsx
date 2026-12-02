@@ -4783,7 +4783,7 @@ export function AdminStudio({
                     }
                   }}
                   placeholder="새 한 줄 알림 문구를 입력해 주세요"
-                  className="flex-1 min-w-0 rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm font-medium text-[#1a2744]"
+                  className="flex-1 min-w-0 rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-base font-semibold text-[#1a2744]"
                 />
                 <button
                   type="button"
@@ -4855,7 +4855,7 @@ export function AdminStudio({
                             }));
                           }}
                           placeholder="한 줄 알림 문구를 입력해 주세요"
-                          className="flex-1 min-w-0 rounded-xl border border-gray-300 bg-white px-3.5 py-2 text-sm font-medium text-[#1a2744]"
+                          className="flex-1 min-w-0 rounded-xl border border-gray-300 bg-white px-3.5 py-2 text-base font-semibold text-[#1a2744]"
                         />
                       </div>
 

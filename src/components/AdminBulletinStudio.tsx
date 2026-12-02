@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { AdminPaginationBar } from "@/components/AdminPaginationBar";
+import { downloadSelectedBulletins } from "@/lib/bulletin-download";
 import { extractBulletinSyncPlan } from "@/lib/bulletin-sync-extractor";
 import {
   applyAllBulletinFixes,
@@ -212,7 +213,7 @@ export function AdminBulletinStudio({
 
   // Bulk Upload & Single Pre-Publish Review Composer States
   const [bulkProgress, setBulkProgress] = useState<string | null>(null);
-  const [alsoAttachOriginalFile, setAlsoAttachOriginalFile] = useState(false);
+  const [alsoAttachOriginalFile, setAlsoAttachOriginalFile] = useState(true);
 
   const [composerOpen, setComposerOpen] = useState(false);
   const [showLivePreview, setShowLivePreview] = useState(true);
@@ -248,6 +249,7 @@ export function AdminBulletinStudio({
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<readonly string[]>([]);
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [downloadingBulk, setDownloadingBulk] = useState<string | null>(null);
 
   const composerCheckInput: BulletinCheckInput = useMemo(
     () => ({
@@ -346,6 +348,10 @@ export function AdminBulletinStudio({
   const allPageSelected =
     pageItems.length > 0 &&
     pageItems.every((item) => selectedIds.includes(item.id));
+
+  const allFilteredSelected =
+    filteredBulletins.length > 0 &&
+    filteredBulletins.every((item) => selectedIds.includes(item.id));
 
   async function parseHangulFileSilent(
     file: File
@@ -691,6 +697,53 @@ export function AdminBulletinStudio({
     } else {
       const merged = new Set([...selectedIds, ...pageItems.map((i) => i.id)]);
       setSelectedIds([...merged]);
+    }
+  }
+
+  function handleToggleSelectAllFiltered() {
+    if (allFilteredSelected) {
+      const filteredSet = new Set(filteredBulletins.map((i) => i.id));
+      setSelectedIds((prev) => prev.filter((id) => !filteredSet.has(id)));
+    } else {
+      const merged = new Set([
+        ...selectedIds,
+        ...filteredBulletins.map((i) => i.id),
+      ]);
+      setSelectedIds([...merged]);
+    }
+  }
+
+  async function handleDownloadBulletins(targetItems: readonly BulletinItem[]) {
+    if (targetItems.length === 0) {
+      onError("먼저 목록 왼쪽 체크박스로 다운로드할 주보를 선택해 주세요.");
+      return;
+    }
+    if (downloadingBulk) return;
+
+    setDownloadingBulk(`다운로드 준비 중 (0/${targetItems.length})...`);
+    try {
+      const result = await downloadSelectedBulletins({
+        bulletins: targetItems,
+        churchName: draft.churchInfo.name || "일광교회",
+        onProgress: (current, total) => {
+          setDownloadingBulk(`다운로드 준비 중 (${current}/${total})...`);
+        },
+      });
+      if (result.isZip) {
+        onToast(
+          `선택한 주보 ${result.downloadedBulletinCount}호(파일 ${result.exportedFileCount}개)를 압축 파일(.zip)로 한 번에 다운로드했습니다.`
+        );
+      } else {
+        onToast("선택한 주보 파일을 다운로드했습니다.");
+      }
+    } catch (err: unknown) {
+      onError(
+        err instanceof Error
+          ? err.message
+          : "주보 다운로드 준비 중 오류가 발생했습니다."
+      );
+    } finally {
+      setDownloadingBulk(null);
     }
   }
 
@@ -1251,7 +1304,7 @@ export function AdminBulletinStudio({
         </div>
       )}
 
-      {/* Filter, Search & Bulk-Delete Toolbar */}
+      {/* Filter, Search, Bulk-Download & Bulk-Delete Toolbar */}
       <div className="space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-gray-50 p-3.5 rounded-xl border border-gray-200">
           <div className="flex flex-wrap items-center gap-2">
@@ -1264,6 +1317,32 @@ export function AdminBulletinStudio({
               />
               <span>현재 페이지 선택 ({selectedIds.length})</span>
             </label>
+
+            {filteredBulletins.length > pageItems.length && (
+              <button
+                type="button"
+                onClick={handleToggleSelectAllFiltered}
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors ${
+                  allFilteredSelected
+                    ? "bg-[#E8F5E9] border-[#2E7D32] text-[#1B5E20]"
+                    : "bg-white border-gray-300 text-gray-700 hover:border-[#2E7D32]"
+                }`}
+              >
+                {allFilteredSelected
+                  ? `목록 전체 해제 (${filteredBulletins.length}호)`
+                  : `목록 전체 선택 (${filteredBulletins.length}호)`}
+              </button>
+            )}
+
+            {selectedIds.length > 0 && !allFilteredSelected && (
+              <button
+                type="button"
+                onClick={() => setSelectedIds([])}
+                className="px-2.5 py-1 rounded-lg bg-white border border-gray-300 text-xs font-bold text-gray-600 hover:bg-gray-100"
+              >
+                선택 비우기
+              </button>
+            )}
 
             {["전체", ...availableYears].map((yr) => (
               <button
@@ -1293,8 +1372,30 @@ export function AdminBulletinStudio({
                 setPage(1);
               }}
               placeholder="제목, 호수, 설교 말씀, 광고 검색..."
-              className="w-full sm:w-64 rounded-xl border border-gray-300 bg-white px-3.5 py-2 text-sm focus:border-[#2E7D32] focus:outline-none"
+              className="w-full sm:w-60 rounded-xl border border-gray-300 bg-white px-3.5 py-2 text-sm focus:border-[#2E7D32] focus:outline-none"
             />
+
+            <button
+              type="button"
+              disabled={Boolean(downloadingBulk)}
+              onClick={() => {
+                const selectedSet = new Set(selectedIds);
+                const targets = bulletins.filter((b) => selectedSet.has(b.id));
+                void handleDownloadBulletins(targets);
+              }}
+              className={`px-4 py-2 rounded-xl text-xs sm:text-sm whitespace-nowrap transition-colors disabled:opacity-60 ${
+                selectedIds.length > 0
+                  ? "bg-[#2E7D32] hover:bg-[#1B5E20] text-white font-black shadow-xs"
+                  : "bg-white border border-[#1a2744]/35 text-[#1a2744] hover:border-[#2E7D32] hover:text-[#2E7D32] font-extrabold"
+              }`}
+            >
+              {downloadingBulk
+                ? downloadingBulk
+                : selectedIds.length > 0
+                  ? `선택 주보 한 번에 다운로드 (${selectedIds.length}호)`
+                  : "선택 주보 다운로드"}
+            </button>
+
             {selectedIds.length > 0 &&
               (confirmBulkDelete ? (
                 <div className="flex items-center gap-1.5 bg-red-50 border border-red-200 px-2.5 py-1.5 rounded-xl">
@@ -1412,6 +1513,14 @@ export function AdminBulletinStudio({
                           첨부
                         </span>
                       )}
+                      <button
+                        type="button"
+                        disabled={Boolean(downloadingBulk)}
+                        onClick={() => void handleDownloadBulletins([bul])}
+                        className="px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white hover:border-[#2E7D32] text-[#1a2744] hover:text-[#2E7D32] text-xs font-bold transition-colors disabled:opacity-50"
+                      >
+                        다운로드
+                      </button>
                       {onOpenBulletinSync && (
                         <button
                           type="button"
