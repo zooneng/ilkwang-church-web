@@ -42,20 +42,22 @@ export function SiteFooter({
           <div className="mb-3">
             <Link
               href="/"
-              className="inline-flex items-end select-none gap-2"
+              className="inline-flex items-center select-none gap-2.5"
             >
-              <div className="shrink-0 w-[28px] h-[40px] mb-[5px]">
+              <div className="shrink-0 w-[28px] h-[40px]">
                 <img
                   src={churchInfo.logoUrl?.trim() || "/gapck-logo.svg"}
                   alt={churchInfo.name}
                   className="w-[28px] h-[40px] object-contain block"
                 />
               </div>
-              <div className="flex flex-col items-start leading-none pt-[9px]">
-                <span className="font-nanum text-[11px] text-white/85 tracking-[0.03em]">
-                  {churchInfo.slogan}
-                </span>
-                <span className="font-noto-black text-[30px] text-white mt-[6px]">
+              <div className="flex flex-col items-start leading-none">
+                {Boolean(churchInfo.slogan?.trim()) && (
+                  <span className="font-nanum text-[11px] text-white/85 tracking-[0.03em] mb-[5px]">
+                    {churchInfo.slogan}
+                  </span>
+                )}
+                <span className="font-noto-black text-[28px] sm:text-[30px] leading-none -translate-y-[1px] text-white">
                   {churchInfo.name}
                 </span>
               </div>

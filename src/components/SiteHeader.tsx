@@ -432,17 +432,17 @@ export function SiteHeader({
         >
           <div className="max-w-[1400px] mx-auto px-5 sm:px-6 flex items-center h-[72px] relative gap-4">
             {/* Logo Lockup */}
-            <div className="flex-1 min-w-0">
+            <div className="flex-1 min-w-0 flex items-center">
               <Link
                 href="/"
                 onClick={() => setMobileOpen(false)}
-                className="inline-flex items-end select-none gap-2"
+                className="inline-flex items-center sm:items-end select-none gap-2"
               >
-                <div className="shrink-0 w-[28px] h-[40px] mb-[4px]">
+                <div className="shrink-0 w-[26px] h-[37px] sm:w-[28px] sm:h-[40px] mb-0 sm:mb-[4px]">
                   <img
                     src={logoUrl || "/gapck-logo.svg"}
                     alt={churchName}
-                    className="w-[28px] h-[40px] object-contain block"
+                    className="w-full h-full object-contain block"
                   />
                 </div>
                 <div className="flex flex-col items-start leading-none pt-0 sm:pt-[7px]">
@@ -454,7 +454,7 @@ export function SiteHeader({
                     {slogan}
                   </span>
                   <span
-                    className={`font-noto-black text-[25px] sm:text-[30px] sm:mt-[5px] whitespace-nowrap transition-colors duration-300 ${
+                    className={`font-noto-black text-[25px] sm:text-[30px] leading-none -translate-y-[1px] sm:translate-y-0 sm:mt-[5px] whitespace-nowrap transition-colors duration-300 ${
                       isSolid ? "text-[#1a2744]" : "text-white"
                     }`}
                   >
