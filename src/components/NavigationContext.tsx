@@ -47,6 +47,7 @@ const NavigationContext = createContext<readonly NavCategoryConfig[]>(
 );
 const AdminRoleContext = createContext<AdminRole | null>(null);
 const DefaultSubpageBannerContext = createContext<string>("");
+const HasTopNoticeContext = createContext<boolean>(false);
 const MobileLargeModeContext = createContext<MobileLargeModeContextValue>({
   mobileLargeMode: false,
   setMobileLargeMode: () => undefined,
@@ -57,11 +58,13 @@ export function NavigationProvider({
   navigation,
   adminRole = null,
   defaultSubpageBannerUrl = "",
+  hasTopNotice = false,
   children,
 }: {
   readonly navigation: readonly NavCategoryConfig[];
   readonly adminRole?: AdminRole | null;
   readonly defaultSubpageBannerUrl?: string;
+  readonly hasTopNotice?: boolean;
   readonly children: React.ReactNode;
 }) {
   const mobileLargeMode = useSyncExternalStore(
@@ -103,9 +106,11 @@ export function NavigationProvider({
     <NavigationContext.Provider value={navigation}>
       <AdminRoleContext.Provider value={adminRole}>
         <DefaultSubpageBannerContext.Provider value={defaultSubpageBannerUrl}>
-          <MobileLargeModeContext.Provider value={mobileLargeValue}>
-            {children}
-          </MobileLargeModeContext.Provider>
+          <HasTopNoticeContext.Provider value={hasTopNotice}>
+            <MobileLargeModeContext.Provider value={mobileLargeValue}>
+              {children}
+            </MobileLargeModeContext.Provider>
+          </HasTopNoticeContext.Provider>
         </DefaultSubpageBannerContext.Provider>
       </AdminRoleContext.Provider>
     </NavigationContext.Provider>
@@ -114,6 +119,10 @@ export function NavigationProvider({
 
 export function useMobileLargeMode(): MobileLargeModeContextValue {
   return useContext(MobileLargeModeContext);
+}
+
+export function useHasTopNotice(): boolean {
+  return useContext(HasTopNoticeContext);
 }
 
 export function useNavigation(): readonly NavCategoryConfig[] {

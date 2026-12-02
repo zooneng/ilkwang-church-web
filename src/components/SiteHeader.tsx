@@ -33,13 +33,11 @@ function SingleLineNoticeViewport({
   noticeText,
   noticeCount,
   mobileLargeMode,
-  pausedByScroll,
   onAdvance,
 }: {
   readonly noticeText: string;
   readonly noticeCount: number;
   readonly mobileLargeMode: boolean;
-  readonly pausedByScroll: boolean;
   readonly onAdvance: () => void;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -54,7 +52,7 @@ function SingleLineNoticeViewport({
   useEffect(() => {
     const containerEl = containerRef.current;
     const textEl = textRef.current;
-    if (!containerEl || !textEl || pausedByScroll) {
+    if (!containerEl || !textEl) {
       return;
     }
 
@@ -167,7 +165,7 @@ function SingleLineNoticeViewport({
       observer?.disconnect();
       cleanupTimers();
     };
-  }, [formattedNotice, noticeCount, mobileLargeMode, pausedByScroll, onAdvance]);
+  }, [formattedNotice, noticeCount, mobileLargeMode, onAdvance]);
 
   function handlePause() {
     isPointerPausedRef.current = true;
@@ -378,15 +376,11 @@ export function SiteHeader({
           }
         }}
       >
-        {/* Top Navy Single-Line Notice Bar (Zero truncation & zero awkward wrapping on Mobile + PC) */}
+        {/* Top Navy Single-Line Notice Bar (Always visible, including on scroll) */}
         {!forceSolid && activeNotice.length > 0 && (
           <div
-            className={`bg-[#121e36] border-b border-white/15 transition-all duration-300 ${
-              scrolled
-                ? "h-0 opacity-0 overflow-hidden border-none"
-                : mobileLargeMode
-                  ? "h-[46px] md:h-10 opacity-100"
-                  : "h-[42px] md:h-10 opacity-100"
+            className={`bg-[#121e36] border-b border-white/15 ${
+              mobileLargeMode ? "h-[46px] md:h-10" : "h-[42px] md:h-10"
             }`}
           >
             <div className="max-w-[1400px] mx-auto px-4 md:px-6 h-full flex items-center justify-between gap-4">
@@ -399,7 +393,6 @@ export function SiteHeader({
                 noticeText={activeNotice}
                 noticeCount={cleanedNotices.length}
                 mobileLargeMode={mobileLargeMode}
-                pausedByScroll={scrolled}
                 onAdvance={advanceNotice}
               />
 
@@ -750,7 +743,13 @@ export function SiteHeader({
           {/* Smartphone / Tablet Menu Drawer */}
           {mobileOpen &&
             (mobileLargeMode ? (
-              <div className="lg:hidden bg-[#F4F7F5] border-t border-gray-200 px-4 py-5 space-y-5 shadow-2xl max-h-[calc(100dvh-72px)] overflow-y-auto">
+              <div
+                className={`lg:hidden bg-[#F4F7F5] border-t border-gray-200 px-4 py-5 space-y-5 shadow-2xl ${
+                  !forceSolid && activeNotice.length > 0
+                    ? "max-h-[calc(100dvh-118px)] md:max-h-[calc(100dvh-112px)]"
+                    : "max-h-[calc(100dvh-72px)]"
+                } overflow-y-auto`}
+              >
                 <div
                   className={`grid ${
                     bulletinNavItem ? "grid-cols-2" : "grid-cols-1"
@@ -865,7 +864,13 @@ export function SiteHeader({
                 </div>
               </div>
             ) : (
-              <div className="lg:hidden bg-white border-t border-gray-100 px-5 py-4 space-y-1.5 shadow-xl max-h-[calc(100dvh-72px)] overflow-y-auto">
+              <div
+                className={`lg:hidden bg-white border-t border-gray-100 px-5 py-4 space-y-1.5 shadow-xl ${
+                  !forceSolid && activeNotice.length > 0
+                    ? "max-h-[calc(100dvh-114px)] md:max-h-[calc(100dvh-112px)]"
+                    : "max-h-[calc(100dvh-72px)]"
+                } overflow-y-auto`}
+              >
                 {visibleNavigation.map((category) => {
                   const isExpanded = mobileExpandedId === category.id;
                   const primaryHref =

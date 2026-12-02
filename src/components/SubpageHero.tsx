@@ -6,6 +6,7 @@ import type { SubTabItem } from "@/components/NavigationConfig";
 import {
   resolveDynamicSubTabs,
   useDefaultSubpageBanner,
+  useHasTopNotice,
   useMobileLargeMode,
   useNavigation,
 } from "@/components/NavigationContext";
@@ -28,12 +29,18 @@ export function SubpageHero({
   const pathname = usePathname();
   const navigation = useNavigation();
   const defaultSubpageBannerUrl = useDefaultSubpageBanner();
+  const hasTopNotice = useHasTopNotice();
   const { mobileLargeMode } = useMobileLargeMode();
   const effectiveTabs = resolveDynamicSubTabs(navigation, pathname, tabs);
   const effectiveBannerUrl =
     defaultSubpageBannerUrl && bannerImageUrl.includes("images.unsplash.com")
       ? defaultSubpageBannerUrl
       : bannerImageUrl;
+  const stickyTopClass = hasTopNotice
+    ? mobileLargeMode
+      ? "top-[118px] md:top-[112px]"
+      : "top-[114px] md:top-[112px]"
+    : "top-[72px]";
 
   return (
     <>
@@ -89,7 +96,9 @@ export function SubpageHero({
       </div>
 
       {effectiveTabs && effectiveTabs.length > 0 && (
-        <div className="bg-white border-b border-gray-200 sticky top-[72px] z-40 shadow-2xs">
+        <div
+          className={`bg-white border-b border-gray-200 sticky ${stickyTopClass} z-40 shadow-2xs`}
+        >
           <div
             className={`max-w-[1400px] mx-auto ${
               mobileLargeMode

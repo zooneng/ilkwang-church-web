@@ -72,6 +72,9 @@ export default async function RootLayout({
           defaultSubpageBannerUrl={
             content.churchInfo.defaultSubpageBannerUrl?.trim() ?? ""
           }
+          hasTopNotice={content.topBannerNotices.some(
+            (line) => line.trim().length > 0
+          )}
         >
           <SiteHeader
             churchName={content.churchInfo.name}
