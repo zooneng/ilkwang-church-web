@@ -53,6 +53,16 @@ body {
   font-weight: 900;
 }
 
+@media (max-width: 767px) {
+  html[data-mobile-large="true"] {
+    font-size: 18px;
+  }
+
+  html[data-mobile-large="true"] .hide-in-mobile-large {
+    display: none !important;
+  }
+}
+
 @media (max-width: 639px) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
   textarea,

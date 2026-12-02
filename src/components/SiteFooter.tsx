@@ -100,8 +100,8 @@ export function SiteFooter({
           </ul>
         </div>
 
-        {/* Dynamic Multi-Column Sitemap (Desktop & Tablet >= 768px) */}
-        <div className={`hidden md:grid ${gridColsClass} md:ml-auto pr-2`}>
+        {/* Dynamic Multi-Column Sitemap (hidden on mobile only when Large-Text Mode is active) */}
+        <div className={`grid ${gridColsClass} md:ml-auto pr-2 hide-in-mobile-large`}>
           {visibleCategories.map((category) => {
             const isWorshipCategory =
               category.id === "nav-worship" || category.href === "/worship";

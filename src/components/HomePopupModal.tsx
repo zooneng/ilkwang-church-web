@@ -45,20 +45,20 @@ function PopupCard({
     <img
       src={popup.imageUrl!.trim()}
       alt={popup.title.trim() || "교회 안내"}
-      className="w-full max-h-[58vh] object-contain bg-[#F8FAF8] block select-none"
+      className="w-full max-h-[66vh] sm:max-h-[70vh] object-contain bg-[#F8FAF8] block select-none"
     />
   ) : null;
 
   return (
-    <div className="bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden flex flex-col justify-between w-full">
+    <div className="bg-white rounded-3xl shadow-2xl border-2 border-gray-200 overflow-hidden flex flex-col justify-between w-full">
       <div>
         {/* Text-only header accent when no poster image is attached */}
         {!hasImage && (
-          <div className="bg-[#1a2744] text-white px-5 sm:px-6 py-4">
-            <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#2E7D32] text-white text-xs font-extrabold mb-1.5">
+          <div className="bg-[#1a2744] text-white px-6 sm:px-7 py-5 sm:py-6">
+            <span className="inline-block px-3 py-1 rounded-full bg-[#2E7D32] text-white text-sm font-black mb-2">
               안내
             </span>
-            <h2 className="text-lg sm:text-xl font-black leading-snug break-keep">
+            <h2 className="text-[24px] sm:text-[28px] font-black leading-snug break-keep">
               {popup.title.trim() || "교회 공지 안내"}
             </h2>
           </div>
@@ -87,32 +87,32 @@ function PopupCard({
 
         {/* Body Content & Action Link */}
         {(hasContent || (hasImage && hasTitle) || safeLink) && (
-          <div className="p-5 sm:p-6 space-y-3">
+          <div className="p-5 sm:p-7 space-y-4">
             {hasImage && hasTitle && (
-              <h2 className="text-lg sm:text-xl font-black text-[#1a2744] leading-snug break-keep">
+              <h2 className="text-[22px] sm:text-[26px] font-black text-[#1a2744] leading-snug break-keep">
                 {popup.title.trim()}
               </h2>
             )}
             {hasContent && (
-              <p className="text-sm sm:text-base text-gray-700 leading-relaxed whitespace-pre-line break-keep max-h-[34vh] overflow-y-auto">
+              <p className="text-[18px] sm:text-[20px] font-medium text-gray-800 leading-relaxed whitespace-pre-line break-keep max-h-[42vh] overflow-y-auto">
                 {popup.content.trim()}
               </p>
             )}
             {safeLink && (
-              <div className="pt-1">
+              <div className="pt-1.5">
                 {safeLink.external ? (
                   <a
                     href={safeLink.href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center w-full py-2.5 px-4 rounded-xl bg-[#2E7D32] hover:bg-[#1B5E20] text-white text-sm font-black transition-colors"
+                    className="min-h-[54px] inline-flex items-center justify-center w-full py-3.5 px-5 rounded-2xl bg-[#2E7D32] hover:bg-[#1B5E20] text-white text-[18px] sm:text-[19px] font-black transition-colors"
                   >
                     {actionLabel} →
                   </a>
                 ) : (
                   <Link
                     href={safeLink.href}
-                    className="inline-flex items-center justify-center w-full py-2.5 px-4 rounded-xl bg-[#2E7D32] hover:bg-[#1B5E20] text-white text-sm font-black transition-colors"
+                    className="min-h-[54px] inline-flex items-center justify-center w-full py-3.5 px-5 rounded-2xl bg-[#2E7D32] hover:bg-[#1B5E20] text-white text-[18px] sm:text-[19px] font-black transition-colors"
                   >
                     {actionLabel} →
                   </Link>
@@ -124,18 +124,18 @@ function PopupCard({
       </div>
 
       {/* Bottom Dismiss & Close Bar */}
-      <div className="bg-gray-50 border-t border-gray-200 px-4 py-3 flex items-center justify-between gap-2">
+      <div className="bg-gray-50 border-t border-gray-200 px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between gap-3">
         <button
           type="button"
           onClick={() => onDismissToday(popup.id)}
-          className="text-sm sm:text-sm font-bold text-gray-700 hover:text-[#1a2744] px-2.5 py-2 rounded-lg hover:bg-gray-200/60 transition-colors"
+          className="min-h-[48px] text-[16px] sm:text-[17px] font-extrabold text-gray-700 hover:text-[#1a2744] px-3.5 py-2.5 rounded-xl hover:bg-gray-200/70 transition-colors"
         >
           오늘 하루 보지 않기
         </button>
         <button
           type="button"
           onClick={() => onClose(popup.id)}
-          className="px-5 py-2 rounded-xl bg-[#1a2744] hover:bg-[#2E7D32] text-white text-sm sm:text-base font-black transition-colors"
+          className="min-h-[48px] px-6 sm:px-7 py-2.5 rounded-xl bg-[#1a2744] hover:bg-[#2E7D32] text-white text-[17px] sm:text-[18px] font-black transition-colors"
         >
           닫기
         </button>
@@ -230,10 +230,10 @@ export function HomePopupModal({ popups, todayIso }: HomePopupModalProps) {
           handleCloseAll();
         }
       }}
-      className="fixed inset-0 z-[60] bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-[60] bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-2.5 sm:p-6 overflow-y-auto"
     >
       {visiblePopups.length === 1 ? (
-        <div className="w-full max-w-[440px]">
+        <div className="w-full max-w-[95vw] sm:max-w-[580px] lg:max-w-[640px]">
           <PopupCard
             popup={activeSinglePopup}
             onDismissToday={handleDismissToday}
@@ -241,9 +241,9 @@ export function HomePopupModal({ popups, todayIso }: HomePopupModalProps) {
           />
         </div>
       ) : visiblePopups.length === 2 ? (
-        <div className="w-full max-w-[440px] lg:max-w-[880px] space-y-3">
+        <div className="w-full max-w-[95vw] sm:max-w-[580px] lg:max-w-[1160px] space-y-3">
           {/* Desktop: 2 cards side by side */}
-          <div className="hidden lg:grid lg:grid-cols-2 lg:gap-5 lg:items-start">
+          <div className="hidden lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start">
             {visiblePopups.map((item) => (
               <PopupCard
                 key={item.id}
@@ -255,9 +255,9 @@ export function HomePopupModal({ popups, todayIso }: HomePopupModalProps) {
           </div>
 
           {/* Mobile & Tablet: 1 card at a time with switcher */}
-          <div className="lg:hidden space-y-2.5">
-            <div className="flex items-center justify-between px-1 text-white text-xs font-bold">
-              <div className="flex items-center gap-1.5">
+          <div className="lg:hidden space-y-3">
+            <div className="flex items-center justify-between px-1 text-white text-[15px] font-extrabold">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() =>
@@ -265,7 +265,7 @@ export function HomePopupModal({ popups, todayIso }: HomePopupModalProps) {
                       idx <= 0 ? visiblePopups.length - 1 : idx - 1
                     )
                   }
-                  className="px-2.5 py-1 rounded-full bg-white/20 hover:bg-white/30"
+                  className="px-3.5 py-2 rounded-xl bg-white/25 hover:bg-white/35"
                 >
                   이전
                 </button>
@@ -277,7 +277,7 @@ export function HomePopupModal({ popups, todayIso }: HomePopupModalProps) {
                   onClick={() =>
                     setMobileIndex((idx) => (idx + 1) % visiblePopups.length)
                   }
-                  className="px-2.5 py-1 rounded-full bg-white/20 hover:bg-white/30"
+                  className="px-3.5 py-2 rounded-xl bg-white/25 hover:bg-white/35"
                 >
                   다음
                 </button>
@@ -285,7 +285,7 @@ export function HomePopupModal({ popups, todayIso }: HomePopupModalProps) {
               <button
                 type="button"
                 onClick={handleCloseAll}
-                className="px-3 py-1 rounded-full bg-white/20 hover:bg-white/30"
+                className="px-4 py-2 rounded-xl bg-white/25 hover:bg-white/35"
               >
                 모두 닫기
               </button>
@@ -298,9 +298,9 @@ export function HomePopupModal({ popups, todayIso }: HomePopupModalProps) {
           </div>
         </div>
       ) : (
-        <div className="w-full max-w-[440px] space-y-2.5">
-          <div className="flex items-center justify-between px-1 text-white text-xs font-bold">
-            <div className="flex items-center gap-1.5">
+        <div className="w-full max-w-[95vw] sm:max-w-[580px] lg:max-w-[640px] space-y-3">
+          <div className="flex items-center justify-between px-1 text-white text-[15px] sm:text-[16px] font-extrabold">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() =>
@@ -308,7 +308,7 @@ export function HomePopupModal({ popups, todayIso }: HomePopupModalProps) {
                     idx <= 0 ? visiblePopups.length - 1 : idx - 1
                   )
                 }
-                className="px-2.5 py-1 rounded-full bg-white/20 hover:bg-white/30"
+                className="px-3.5 py-2 rounded-xl bg-white/25 hover:bg-white/35"
               >
                 이전
               </button>
@@ -320,7 +320,7 @@ export function HomePopupModal({ popups, todayIso }: HomePopupModalProps) {
                 onClick={() =>
                   setMobileIndex((idx) => (idx + 1) % visiblePopups.length)
                 }
-                className="px-2.5 py-1 rounded-full bg-white/20 hover:bg-white/30"
+                className="px-3.5 py-2 rounded-xl bg-white/25 hover:bg-white/35"
               >
                 다음
               </button>
@@ -328,7 +328,7 @@ export function HomePopupModal({ popups, todayIso }: HomePopupModalProps) {
             <button
               type="button"
               onClick={handleCloseAll}
-              className="px-3 py-1 rounded-full bg-white/20 hover:bg-white/30"
+              className="px-4 py-2 rounded-xl bg-white/25 hover:bg-white/35"
             >
               모두 닫기
             </button>

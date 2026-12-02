@@ -4,7 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { DEFAULT_NAVIGATION } from "@/components/NavigationConfig";
-import { resolveCategoryForPathname } from "@/components/NavigationContext";
+import {
+  resolveCategoryForPathname,
+  useMobileLargeMode,
+} from "@/components/NavigationContext";
 import type { AdminRole } from "@/lib/admin-auth";
 import type { NavCategoryConfig } from "@/types/site-content";
 
@@ -49,10 +52,12 @@ export function SiteHeader({
         ? "사진 업로드"
         : "로그인";
   const pathname = usePathname();
+  const { mobileLargeMode, toggleMobileLargeMode } = useMobileLargeMode();
   const [scrolled, setScrolled] = useState(false);
-  const [mobileOpenForPath, setMobileOpenForPath] = useState<string | null>(
-    null
-  );
+  const [mobileMenuState, setMobileMenuState] = useState<{
+    readonly openForPath: string | null;
+    readonly expandedId: string | null;
+  }>({ openForPath: null, expandedId: null });
   const [hoverState, setHoverState] = useState<{
     readonly path: string;
     readonly categoryId: string | null;
@@ -60,12 +65,26 @@ export function SiteHeader({
   const [noticeIdx, setNoticeIdx] = useState(0);
   const closeTimerRef = useRef<number | null>(null);
 
-  const mobileOpen = mobileOpenForPath === pathname;
+  const mobileOpen = mobileMenuState.openForPath === pathname;
+  const mobileExpandedId = mobileMenuState.expandedId;
   const openCategoryId =
     hoverState.path === pathname ? hoverState.categoryId : null;
 
   function setMobileOpen(nextOpen: boolean) {
-    setMobileOpenForPath(nextOpen ? pathname : null);
+    setMobileMenuState((prev) => ({
+      openForPath: nextOpen ? pathname : null,
+      expandedId: prev.expandedId,
+    }));
+  }
+
+  function setMobileExpandedId(
+    updater: string | null | ((prev: string | null) => string | null)
+  ) {
+    setMobileMenuState((prev) => ({
+      ...prev,
+      expandedId:
+        typeof updater === "function" ? updater(prev.expandedId) : updater,
+    }));
   }
 
   function setOpenCategoryId(categoryId: string | null) {
@@ -78,6 +97,10 @@ export function SiteHeader({
       ...cat,
       items: cat.items.filter((sub) => sub.isVisible !== false),
     }));
+
+  const bulletinNavItem = visibleNavigation
+    .flatMap((cat) => cat.items)
+    .find((item) => item.href === "/news/bulletin");
 
   const forceSolid = SOLID_HEADER_PREFIXES.some((prefix) =>
     pathname.startsWith(prefix)
@@ -156,7 +179,17 @@ export function SiteHeader({
     visibleNavigation.find((cat) => cat.id === openCategoryId) ?? null;
 
   function handleToggleMobileDrawer() {
-    setMobileOpenForPath((prev) => (prev === pathname ? null : pathname));
+    setMobileMenuState((prev) => {
+      const currentlyOpen = prev.openForPath === pathname;
+      if (currentlyOpen) {
+        return { openForPath: null, expandedId: prev.expandedId };
+      }
+      return {
+        openForPath: pathname,
+        expandedId:
+          activePathCategory?.id ?? visibleNavigation[0]?.id ?? null,
+      };
+    });
   }
 
   return (
@@ -337,23 +370,29 @@ export function SiteHeader({
               </Link>
             </div>
 
-            {/* Mobile Menu Toggle (< 1024px) — Large, Labeled Button for Seniors */}
-            <div className="flex lg:hidden items-center gap-2">
-              {adminRole && (
-                <Link
-                  href={adminActionHref}
-                  onClick={() => setMobileOpen(false)}
-                  className="px-3.5 py-2 rounded-xl bg-[#2E7D32] text-white text-sm font-black whitespace-nowrap"
-                >
-                  {adminActionLabel}
-                </Link>
-              )}
+            {/* Mobile Controls (< 768px) — Includes Mobile-Only "큰 글자 모드" Toggle */}
+            <div className="flex md:hidden items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  toggleMobileLargeMode();
+                  setMobileOpen(false);
+                }}
+                aria-pressed={mobileLargeMode}
+                className={`px-3 py-2 rounded-xl text-[14px] font-black whitespace-nowrap transition-colors shadow-xs ${
+                  mobileLargeMode
+                    ? "bg-[#FFF8E1] text-[#1a2744] border-2 border-[#2E7D32]"
+                    : "bg-[#2E7D32] active:bg-[#1B5E20] text-white border border-white/25"
+                }`}
+              >
+                {mobileLargeMode ? "큰 글자 끄기" : "큰 글자 모드"}
+              </button>
               <button
                 type="button"
                 onClick={handleToggleMobileDrawer}
                 aria-expanded={mobileOpen}
                 aria-label={mobileOpen ? "메뉴 닫기" : "전체 메뉴 열기"}
-                className={`px-3.5 py-2 rounded-xl text-[16px] font-black inline-flex items-center gap-2 border transition-colors ${
+                className={`px-3 py-2 rounded-xl text-[15px] font-black inline-flex items-center gap-1.5 border transition-colors ${
                   mobileOpen
                     ? "bg-[#1a2744] border-[#1a2744] text-white"
                     : isSolid
@@ -370,7 +409,54 @@ export function SiteHeader({
                   strokeWidth="2.5"
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  className="w-5 h-5"
+                  className="w-4 h-4"
+                  aria-hidden="true"
+                >
+                  {mobileOpen ? (
+                    <>
+                      <path d="M18 6 6 18" />
+                      <path d="m6 6 12 12" />
+                    </>
+                  ) : (
+                    <>
+                      <path d="M4 6h16" />
+                      <path d="M4 12h16" />
+                      <path d="M4 18h16" />
+                    </>
+                  )}
+                </svg>
+              </button>
+            </div>
+
+            {/* Tablet Controls (768px to 1023px) — Standard Header Controls Without Mobile Large-Text Button */}
+            <div className="hidden md:flex lg:hidden items-center gap-2">
+              <Link
+                href={adminRole ? adminActionHref : "/contact"}
+                onClick={() => setMobileOpen(false)}
+                className="px-3.5 py-2 rounded-full bg-[#2E7D32] text-white text-xs font-bold whitespace-nowrap"
+              >
+                {adminRole ? adminActionLabel : "문의하기"}
+              </Link>
+              <button
+                type="button"
+                onClick={handleToggleMobileDrawer}
+                aria-expanded={mobileOpen}
+                aria-label={mobileOpen ? "메뉴 닫기" : "메뉴 열기"}
+                className={`p-2.5 rounded-lg transition-colors ${
+                  isSolid
+                    ? "text-[#1a2744] hover:bg-gray-100"
+                    : "text-white hover:bg-white/10"
+                }`}
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="w-6 h-6"
                   aria-hidden="true"
                 >
                   {mobileOpen ? (
@@ -478,115 +564,241 @@ export function SiteHeader({
             </div>
           )}
 
-          {/* Smartphone / Tablet Senior-Friendly Large Button Menu */}
-          {mobileOpen && (
-            <div className="lg:hidden bg-[#F4F7F5] border-t border-gray-200 px-4 py-5 space-y-5 shadow-2xl max-h-[calc(100dvh-72px)] overflow-y-auto">
-              <div className="grid grid-cols-2 gap-2.5">
-                <Link
-                  href="/"
-                  onClick={() => setMobileOpen(false)}
-                  className={`min-h-[54px] rounded-xl px-4 py-3 text-[18px] font-black flex items-center justify-center border-2 transition-colors ${
-                    pathname === "/"
-                      ? "bg-[#2E7D32] border-[#2E7D32] text-white"
-                      : "bg-white border-slate-200 text-[#1a2744]"
-                  }`}
+          {/* Smartphone / Tablet Menu Drawer */}
+          {mobileOpen &&
+            (mobileLargeMode ? (
+              <div className="lg:hidden bg-[#F4F7F5] border-t border-gray-200 px-4 py-5 space-y-5 shadow-2xl max-h-[calc(100dvh-72px)] overflow-y-auto">
+                <div
+                  className={`grid ${
+                    bulletinNavItem ? "grid-cols-2" : "grid-cols-1"
+                  } gap-2.5`}
                 >
-                  처음 화면
-                </Link>
-                <Link
-                  href="/news/bulletin"
-                  onClick={() => setMobileOpen(false)}
-                  className={`min-h-[54px] rounded-xl px-4 py-3 text-[18px] font-black flex items-center justify-center border-2 transition-colors ${
-                    pathname === "/news/bulletin"
-                      ? "bg-[#1a2744] border-[#1a2744] text-white"
-                      : "bg-[#2E7D32] border-[#2E7D32] text-white"
-                  }`}
-                >
-                  주보 보기
-                </Link>
-              </div>
+                  <Link
+                    href="/"
+                    onClick={() => setMobileOpen(false)}
+                    className={`min-h-[54px] rounded-xl px-4 py-3 text-[18px] font-black flex items-center justify-center border-2 transition-colors ${
+                      pathname === "/"
+                        ? "bg-[#2E7D32] border-[#2E7D32] text-white"
+                        : "bg-white border-slate-200 text-[#1a2744]"
+                    }`}
+                  >
+                    처음 화면
+                  </Link>
+                  {bulletinNavItem && (
+                    <Link
+                      href={bulletinNavItem.href}
+                      onClick={() => setMobileOpen(false)}
+                      className={`min-h-[54px] rounded-xl px-4 py-3 text-[18px] font-black flex items-center justify-center border-2 transition-colors ${
+                        pathname === bulletinNavItem.href
+                          ? "bg-[#1a2744] border-[#1a2744] text-white"
+                          : "bg-[#2E7D32] border-[#2E7D32] text-white"
+                      }`}
+                    >
+                      {bulletinNavItem.label === "주보 안내"
+                        ? "주보 보기"
+                        : bulletinNavItem.label}
+                    </Link>
+                  )}
+                </div>
 
-              {visibleNavigation.map((category) => {
-                const primaryHref =
-                  category.href || category.items[0]?.href || "/";
-                const itemsToRender =
-                  category.items.length > 0
-                    ? category.items
-                    : [
-                        {
-                          id: category.id,
-                          label: category.label,
-                          href: primaryHref,
-                          description: "",
-                        },
-                      ];
+                {visibleNavigation.map((category) => {
+                  const primaryHref =
+                    category.href || category.items[0]?.href || "/";
+                  const itemsToRender =
+                    category.items.length > 0
+                      ? category.items
+                      : [
+                          {
+                            id: category.id,
+                            label: category.label,
+                            href: primaryHref,
+                            description: "",
+                          },
+                        ];
 
-                return (
-                  <div key={category.id} className="space-y-2">
-                    <p className="px-1 text-[15px] font-black text-[#2E7D32]">
-                      {category.label}
-                    </p>
-                    <div className="grid grid-cols-2 gap-2.5">
-                      {itemsToRender.map((sub) => {
-                        const subActive = pathname === sub.href;
-                        return (
-                          <Link
-                            key={sub.id}
-                            href={sub.href}
-                            onClick={() => setMobileOpen(false)}
-                            className={`min-h-[56px] px-3.5 py-3 rounded-xl border-2 flex items-center justify-between gap-1.5 transition-colors ${
-                              subActive
-                                ? "bg-[#1a2744] border-[#1a2744] text-white"
-                                : "bg-white border-slate-200 text-[#1a2744] active:bg-[#E8F5E9] active:border-[#2E7D32]"
-                            }`}
-                          >
-                            <span className="text-[17px] font-black leading-snug break-keep">
-                              {sub.label}
-                            </span>
-                            <span
-                              aria-hidden="true"
-                              className={`text-lg font-black shrink-0 ${
-                                subActive ? "text-white/80" : "text-[#2E7D32]"
+                  return (
+                    <div key={category.id} className="space-y-2">
+                      <p className="px-1 text-[15px] font-black text-[#2E7D32]">
+                        {category.label}
+                      </p>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        {itemsToRender.map((sub) => {
+                          const subActive = pathname === sub.href;
+                          return (
+                            <Link
+                              key={sub.id}
+                              href={sub.href}
+                              onClick={() => setMobileOpen(false)}
+                              className={`min-h-[56px] px-3.5 py-3 rounded-xl border-2 flex items-center justify-between gap-1.5 transition-colors ${
+                                subActive
+                                  ? "bg-[#1a2744] border-[#1a2744] text-white"
+                                  : "bg-white border-slate-200 text-[#1a2744] active:bg-[#E8F5E9] active:border-[#2E7D32]"
                               }`}
                             >
-                              ›
-                            </span>
-                          </Link>
-                        );
-                      })}
+                              <span className="text-[17px] font-black leading-snug break-keep">
+                                {sub.label}
+                              </span>
+                              <span
+                                aria-hidden="true"
+                                className={`text-lg font-black shrink-0 ${
+                                  subActive ? "text-white/80" : "text-[#2E7D32]"
+                                }`}
+                              >
+                                ›
+                              </span>
+                            </Link>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
 
-              <div className="pt-3 border-t border-gray-200 grid grid-cols-2 gap-2.5">
-                <a
-                  href={`tel:${phone}`}
-                  className="min-h-[52px] rounded-xl bg-white border-2 border-[#2E7D32]/40 px-3 py-2.5 flex items-center justify-center text-[16px] font-black text-[#1B5E20]"
-                >
-                  전화 {phone}
-                </a>
-                <Link
-                  href="/contact"
-                  onClick={() => setMobileOpen(false)}
-                  className="min-h-[52px] rounded-xl bg-white border-2 border-slate-200 px-3 py-2.5 flex items-center justify-center text-[16px] font-black text-[#1a2744]"
-                >
-                  새가족 및 문의
-                </Link>
-                <Link
-                  href={adminActionHref}
-                  onClick={() => setMobileOpen(false)}
-                  className="col-span-2 min-h-[46px] rounded-xl bg-slate-200/75 px-3 py-2 flex items-center justify-center text-[14px] font-bold text-slate-700"
-                >
-                  {adminRole === "site_admin"
-                    ? "관리자 화면 열기"
-                    : adminRole === "photo_admin"
-                      ? "사진 업로드 화면 열기"
-                      : "관리자 로그인"}
-                </Link>
+                <div className="pt-3 border-t border-gray-200 grid grid-cols-2 gap-2.5">
+                  <a
+                    href={`tel:${phone}`}
+                    className="min-h-[52px] rounded-xl bg-white border-2 border-[#2E7D32]/40 px-3 py-2.5 flex items-center justify-center text-[16px] font-black text-[#1B5E20]"
+                  >
+                    전화 {phone}
+                  </a>
+                  <Link
+                    href="/contact"
+                    onClick={() => setMobileOpen(false)}
+                    className="min-h-[52px] rounded-xl bg-white border-2 border-slate-200 px-3 py-2.5 flex items-center justify-center text-[16px] font-black text-[#1a2744]"
+                  >
+                    새가족 및 문의
+                  </Link>
+                  <Link
+                    href={adminActionHref}
+                    onClick={() => setMobileOpen(false)}
+                    className="col-span-2 min-h-[46px] rounded-xl bg-slate-200/75 px-3 py-2 flex items-center justify-center text-[14px] font-bold text-slate-700"
+                  >
+                    {adminRole === "site_admin"
+                      ? "관리자 화면 열기"
+                      : adminRole === "photo_admin"
+                        ? "사진 업로드 화면 열기"
+                        : "관리자 로그인"}
+                  </Link>
+                </div>
               </div>
-            </div>
-          )}
+            ) : (
+              <div className="lg:hidden bg-white border-t border-gray-100 px-5 py-4 space-y-1.5 shadow-xl max-h-[calc(100dvh-72px)] overflow-y-auto">
+                {visibleNavigation.map((category) => {
+                  const isExpanded = mobileExpandedId === category.id;
+                  const primaryHref =
+                    category.href || category.items[0]?.href || "/";
+                  const hasSubItems = category.items.length > 0;
+
+                  if (!hasSubItems) {
+                    return (
+                      <div
+                        key={category.id}
+                        className="border-b border-gray-100 last:border-none"
+                      >
+                        <Link
+                          href={primaryHref}
+                          onClick={() => setMobileOpen(false)}
+                          className="flex items-center justify-between py-3 text-[15px] font-bold text-[#1a2744]"
+                        >
+                          <span>{category.label}</span>
+                        </Link>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={category.id}
+                      className="border-b border-gray-100 last:border-none"
+                    >
+                      <button
+                        type="button"
+                        aria-expanded={isExpanded}
+                        onClick={() =>
+                          setMobileExpandedId((prev) =>
+                            prev === category.id ? null : category.id
+                          )
+                        }
+                        className="w-full flex items-center justify-between py-3 text-left text-[15px] font-bold text-[#1a2744]"
+                      >
+                        <span
+                          className={
+                            isExpanded ? "text-[#2E7D32]" : "text-[#1a2744]"
+                          }
+                        >
+                          {category.label}
+                        </span>
+                        <span className="flex items-center gap-2 text-xs font-medium text-gray-400">
+                          <span>{category.items.length}개 메뉴</span>
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            className={`w-4 h-4 transition-transform ${
+                              isExpanded ? "rotate-180 text-[#2E7D32]" : ""
+                            }`}
+                            aria-hidden="true"
+                          >
+                            <path d="m6 9 6 6 6-6" />
+                          </svg>
+                        </span>
+                      </button>
+
+                      {isExpanded && (
+                        <div className="pb-3 pl-2 grid grid-cols-1 sm:grid-cols-2 gap-1">
+                          {category.items.map((sub) => (
+                            <Link
+                              key={sub.id}
+                              href={sub.href}
+                              onClick={() => setMobileOpen(false)}
+                              className={`flex flex-col px-3 py-2.5 rounded-lg transition-colors ${
+                                pathname === sub.href
+                                  ? "bg-[#E8F5E9] text-[#2E7D32]"
+                                  : "hover:bg-gray-50 text-gray-800"
+                              }`}
+                            >
+                              <span className="text-sm font-bold">
+                                {sub.label}
+                              </span>
+                              {sub.description && (
+                                <span className="text-[11px] text-gray-500 mt-0.5 line-clamp-1">
+                                  {sub.description}
+                                </span>
+                              )}
+                            </Link>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+
+                <div className="pt-3 border-t border-gray-100 flex items-center justify-between gap-2">
+                  <Link
+                    href={adminActionHref}
+                    onClick={() => setMobileOpen(false)}
+                    className="text-xs sm:text-sm px-4 py-2 bg-[#2E7D32] text-white rounded-[26px] font-bold"
+                  >
+                    {adminRole === "site_admin"
+                      ? "관리자 모드"
+                      : adminRole === "photo_admin"
+                        ? "사진 업로드"
+                        : "관리자 로그인"}
+                  </Link>
+                  <Link
+                    href="/contact"
+                    onClick={() => setMobileOpen(false)}
+                    className="text-xs sm:text-sm px-4 py-2 border border-[#1a2744]/30 text-[#1a2744] rounded-[26px] font-bold"
+                  >
+                    문의하기
+                  </Link>
+                </div>
+              </div>
+            ))}
         </div>
       </header>
       {forceSolid && <div className="h-[72px] shrink-0" aria-hidden="true" />}
