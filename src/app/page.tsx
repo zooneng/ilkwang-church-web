@@ -112,12 +112,183 @@ export default async function HomePage() {
     isPopupCurrentlyLive(item, todayIso)
   );
 
+  // Build dynamic custom board buttons (beyond default dormitory) if admin added any in /admin?tab=menus
+  const builtInMobileHrefs = new Set([
+    "/news/bulletin",
+    "/worship/sermons",
+    "/worship",
+    "/news",
+    "/news/events",
+    "/news/gallery",
+    "/about",
+    "/about/history",
+    "/about/pastor",
+    "/about/vision",
+    "/about/location",
+    "/offering",
+    "/youth",
+    "/youth/sunday",
+    "/youth/teens",
+    "/youth/young-adults",
+    "/boards/dormitory",
+    "/resources",
+    "/contact",
+  ]);
+
+  const visibleNavItems = content.navigation
+    .filter((cat) => cat.isVisible !== false)
+    .flatMap((cat) => cat.items.filter((sub) => sub.isVisible !== false));
+
+  const dormitoryVisible = visibleNavItems.some(
+    (item) => item.href === "/boards/dormitory"
+  );
+
+  const extraCustomMenuButtons = visibleNavItems
+    .filter((item) => !builtInMobileHrefs.has(item.href))
+    .map((item) => ({ label: item.label, href: item.href }));
+
+  const mobileMenuButtons: readonly {
+    readonly label: string;
+    readonly href: string;
+  }[] = [
+    { label: "예배 안내", href: "/worship" },
+    { label: "교회 소식", href: "/news" },
+    { label: "행사 일정", href: "/news/events" },
+    { label: "사진 앨범", href: "/news/gallery" },
+    { label: "교회 소개", href: "/about" },
+    { label: "섬기는 사람들", href: "/about/pastor" },
+    { label: "다음 세대", href: "/youth" },
+    ...(dormitoryVisible
+      ? [{ label: "일광학사관", href: "/boards/dormitory" }]
+      : []),
+    { label: "교재 자료", href: "/resources" },
+    { label: "오시는 길", href: "/about/location" },
+    { label: "온라인 헌금", href: "/offering" },
+    { label: "새가족 및 문의", href: "/contact" },
+    ...extraCustomMenuButtons,
+  ];
+
+  const specialMobileNotice =
+    content.topBannerNotices
+      .map((line) => line.trim())
+      .find(
+        (line) =>
+          Boolean(line) &&
+          !line.startsWith("주일예배 안내") &&
+          !line.startsWith("새가족 등록 및 심방 요청은")
+      ) ?? "";
+
   return (
     <div>
       {livePopups.length > 0 && (
         <HomePopupModal popups={livePopups} todayIso={todayIso} />
       )}
 
+      {/* =========================================================
+          SENIOR-FRIENDLY LARGE-PRINT MOBILE HOME (< 768px)
+          Concise header + big, high-contrast, button-only navigation
+         ========================================================= */}
+      <div className="md:hidden bg-[#F4F7F5]">
+        {/* Compact Sanctuary Worship Bar (Logo & Church Name already sit in SiteHeader above) */}
+        <section className="relative pt-[76px] pb-4 px-5 bg-[#1a2744] overflow-hidden">
+          <img
+            src={
+              content.churchInfo.heroBackgroundUrl?.trim() || "/c01/Hero001.png"
+            }
+            alt=""
+            aria-hidden="true"
+            className="absolute inset-0 w-full h-full object-cover opacity-25"
+          />
+          <div className="relative z-10 border-t border-white/15 pt-3 flex items-center justify-between gap-2">
+            <p className="text-white/95 text-[16px] font-extrabold tracking-tight break-keep">
+              {content.churchInfo.sundaySummary.replace(/\s*·\s*/g, ", ")}
+            </p>
+          </div>
+
+          {specialMobileNotice && (
+            <Link
+              href="/news"
+              className="relative z-10 mt-3 block rounded-xl bg-white/14 border border-white/25 px-3.5 py-2.5 text-[15px] font-bold text-white leading-snug break-keep"
+            >
+              {specialMobileNotice}
+            </Link>
+          )}
+        </section>
+
+        {/* Big, Chunky Menu Button Grid */}
+        <section
+          aria-label="모바일 주요 메뉴"
+          className="px-4 py-5 space-y-3.5"
+        >
+          {/* Top 2 Featured Primary Buttons */}
+          <div className="grid grid-cols-2 gap-3">
+            <Link
+              href="/news/bulletin"
+              className="min-h-[84px] rounded-2xl bg-[#2E7D32] active:bg-[#1B5E20] text-white px-4 py-4 shadow-sm flex items-center justify-between gap-2 transition-colors"
+            >
+              <span className="text-[22px] font-black tracking-tight leading-snug">
+                주보 보기
+              </span>
+              <span
+                aria-hidden="true"
+                className="text-2xl font-black text-white/85 shrink-0"
+              >
+                ›
+              </span>
+            </Link>
+
+            <Link
+              href="/worship/sermons"
+              className="min-h-[84px] rounded-2xl bg-[#1a2744] active:bg-[#0f182c] text-white px-4 py-4 shadow-sm flex items-center justify-between gap-2 transition-colors"
+            >
+              <span className="text-[22px] font-black tracking-tight leading-snug">
+                설교 영상
+              </span>
+              <span
+                aria-hidden="true"
+                className="text-2xl font-black text-white/85 shrink-0"
+              >
+                ›
+              </span>
+            </Link>
+          </div>
+
+          {/* Clean 2-Column Large Menu Buttons */}
+          <div className="grid grid-cols-2 gap-3">
+            {mobileMenuButtons.map((btn) => (
+              <Link
+                key={btn.href}
+                href={btn.href}
+                className="min-h-[68px] rounded-2xl bg-white active:bg-[#E8F5E9] border-2 border-slate-200 active:border-[#2E7D32] px-4 py-3.5 shadow-2xs flex items-center justify-between gap-1.5 transition-colors"
+              >
+                <span className="text-[19px] font-black text-[#1a2744] tracking-tight leading-snug break-keep">
+                  {btn.label}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="text-xl font-black text-[#2E7D32] shrink-0"
+                >
+                  ›
+                </span>
+              </Link>
+            ))}
+          </div>
+
+          {/* Direct One-Tap Church Office Call Button */}
+          <a
+            href={`tel:${content.churchInfo.phone}`}
+            className="min-h-[62px] w-full rounded-2xl bg-white active:bg-[#E8F5E9] border-2 border-[#2E7D32]/40 px-4 py-3.5 flex items-center justify-center gap-2.5 text-[18px] font-black text-[#1B5E20] shadow-2xs transition-colors"
+          >
+            <span>교회 전화 걸기</span>
+            <span className="text-[#1a2744]">{content.churchInfo.phone}</span>
+          </a>
+        </section>
+      </div>
+
+      {/* =========================================================
+          DESKTOP & TABLET HOMEPAGE (>= 768px)
+         ========================================================= */}
+      <div className="hidden md:block">
       {/* 1. Main Hero with Preserved Sanctuary Photo & Dynamic 3D Rotating Church Cube */}
       <section className="relative min-h-[560px] sm:min-h-[700px] lg:min-h-[800px] flex items-center justify-center overflow-hidden">
         <img
@@ -565,6 +736,7 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
+      </div>
     </div>
   );
 }

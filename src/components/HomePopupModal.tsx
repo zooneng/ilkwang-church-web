@@ -128,14 +128,14 @@ function PopupCard({
         <button
           type="button"
           onClick={() => onDismissToday(popup.id)}
-          className="text-xs sm:text-sm font-bold text-gray-600 hover:text-[#1a2744] px-2 py-1 rounded-lg hover:bg-gray-200/60 transition-colors"
+          className="text-sm sm:text-sm font-bold text-gray-700 hover:text-[#1a2744] px-2.5 py-2 rounded-lg hover:bg-gray-200/60 transition-colors"
         >
           오늘 하루 보지 않기
         </button>
         <button
           type="button"
           onClick={() => onClose(popup.id)}
-          className="px-4 py-1.5 rounded-lg bg-[#1a2744] hover:bg-[#2E7D32] text-white text-xs sm:text-sm font-black transition-colors"
+          className="px-5 py-2 rounded-xl bg-[#1a2744] hover:bg-[#2E7D32] text-white text-sm sm:text-base font-black transition-colors"
         >
           닫기
         </button>

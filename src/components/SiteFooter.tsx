@@ -35,9 +35,9 @@ export function SiteFooter({
 
   return (
     <footer className="bg-[#0b1320] text-gray-300 mt-auto">
-      <div className="max-w-[1400px] mx-auto px-5 sm:px-6 py-12 sm:py-16 flex flex-col md:flex-row gap-8 sm:gap-10">
+      <div className="max-w-[1400px] mx-auto px-5 sm:px-6 py-8 sm:py-16 flex flex-col md:flex-row gap-8 sm:gap-10">
         {/* Brand & Contact Info */}
-        <div className="md:w-72 shrink-0 flex flex-col items-center md:items-start">
+        <div className="md:w-72 shrink-0 flex flex-col items-start">
           <div className="mb-3">
             <Link
               href="/"
@@ -60,26 +60,25 @@ export function SiteFooter({
               </div>
             </Link>
           </div>
-          <p className="text-sm text-gray-400 leading-relaxed mb-5 text-center md:text-left">
-            {churchInfo.denomination} · {churchInfo.foundedYear}년 설립된 서울 성북구{" "}
-            {churchInfo.name}
+          <p className="text-sm sm:text-sm text-gray-300 leading-relaxed mb-4 text-left">
+            {churchInfo.denomination}, {churchInfo.foundedYear}년 설립
           </p>
-          <ul className="space-y-2.5 text-sm text-gray-400">
+          <ul className="space-y-2.5 text-[15px] sm:text-sm text-gray-300">
             <li className="flex items-start gap-2.5">
-              <span className="text-[#6dbf73] shrink-0 mt-0.5">📍</span>
+              <span className="text-[#6dbf73] font-bold shrink-0">주소</span>
               <span>{churchInfo.shortAddress}</span>
             </li>
             <li className="flex items-center gap-2.5">
-              <span className="text-[#6dbf73] shrink-0">📞</span>
+              <span className="text-[#6dbf73] font-bold shrink-0">전화</span>
               <a
                 href={`tel:${churchInfo.phone}`}
-                className="hover:text-white transition-colors"
+                className="hover:text-white transition-colors font-semibold"
               >
                 {churchInfo.phone}
               </a>
             </li>
-            <li className="flex items-center gap-2.5">
-              <span className="text-[#6dbf73] shrink-0">✉</span>
+            <li className="hidden sm:flex items-center gap-2.5">
+              <span className="text-[#6dbf73] font-bold shrink-0">메일</span>
               <a
                 href={`mailto:${churchInfo.email}`}
                 className="hover:text-white transition-colors"
@@ -88,21 +87,21 @@ export function SiteFooter({
               </a>
             </li>
             <li className="flex items-center gap-2.5">
-              <span className="text-[#6dbf73] shrink-0">▶</span>
+              <span className="text-[#6dbf73] font-bold shrink-0">영상</span>
               <a
                 href={churchInfo.youtubeUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hover:text-white transition-colors"
+                className="hover:text-white transition-colors font-semibold"
               >
-                유튜브 채널 바로가기
+                유튜브 설교 채널 바로가기
               </a>
             </li>
           </ul>
         </div>
 
-        {/* Dynamic Multi-Column Sitemap */}
-        <div className={`grid ${gridColsClass} md:ml-auto pr-2`}>
+        {/* Dynamic Multi-Column Sitemap (Desktop & Tablet >= 768px) */}
+        <div className={`hidden md:grid ${gridColsClass} md:ml-auto pr-2`}>
           {visibleCategories.map((category) => {
             const isWorshipCategory =
               category.id === "nav-worship" || category.href === "/worship";
@@ -142,7 +141,7 @@ export function SiteFooter({
       </div>
 
       <div className="border-t border-white/10">
-        <div className="max-w-[1400px] mx-auto px-6 pt-5 pb-20 sm:pb-6 flex flex-col sm:flex-row items-center justify-between text-xs text-gray-500 gap-3">
+        <div className="max-w-[1400px] mx-auto px-5 sm:px-6 py-5 flex items-center justify-between text-xs text-gray-500 gap-3">
           <p>© 2026 {churchInfo.name}. All rights reserved.</p>
           <div className="flex items-center gap-4">
             <Link

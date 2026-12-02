@@ -49,7 +49,7 @@ export function FloatingGuideBot({
   };
 
   return (
-    <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 flex flex-col items-end gap-2.5">
+    <div className="hidden md:flex fixed bottom-6 right-6 z-40 flex-col items-end gap-2.5">
       {open && (
         <div className="w-[calc(100vw-2rem)] max-w-[340px] bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden">
           <div className="bg-[#1a2744] text-white px-5 py-4 flex items-center justify-between">
