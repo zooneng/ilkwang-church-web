@@ -149,7 +149,7 @@ export default async function AboutLocationPage() {
                 key={svc.id}
                 className="bg-white rounded-xl p-4 border border-gray-100 flex items-center justify-between gap-3"
               >
-                <span className="font-bold text-[#1a2744] text-sm">
+                <span className="font-bold text-[#1a2744] text-sm whitespace-nowrap">
                   {svc.title}
                 </span>
                 <span className="text-sm font-semibold text-[#2E7D32] shrink-0">

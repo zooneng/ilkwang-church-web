@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { DEFAULT_NAVIGATION } from "@/components/NavigationConfig";
 import {
   resolveCategoryForPathname,
@@ -28,6 +28,179 @@ const SOLID_HEADER_PREFIXES = [
   "/register",
   "/forgot-password",
 ];
+
+function SingleLineNoticeViewport({
+  noticeText,
+  noticeCount,
+  mobileLargeMode,
+  pausedByScroll,
+  onAdvance,
+}: {
+  readonly noticeText: string;
+  readonly noticeCount: number;
+  readonly mobileLargeMode: boolean;
+  readonly pausedByScroll: boolean;
+  readonly onAdvance: () => void;
+}) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const textRef = useRef<HTMLSpanElement | null>(null);
+  const animRef = useRef<Animation | null>(null);
+  const timerRef = useRef<number | null>(null);
+  const isPointerPausedRef = useRef(false);
+  const lastWidthRef = useRef<number>(0);
+
+  const formattedNotice = noticeText.replace(/\s*·\s*/g, ", ");
+
+  useEffect(() => {
+    const containerEl = containerRef.current;
+    const textEl = textRef.current;
+    if (!containerEl || !textEl || pausedByScroll) {
+      return;
+    }
+
+    let disposed = false;
+
+    const cleanupTimers = () => {
+      if (animRef.current) {
+        animRef.current.onfinish = null;
+        animRef.current.cancel();
+        animRef.current = null;
+      }
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+    };
+
+    const startCycle = () => {
+      if (disposed) return;
+      cleanupTimers();
+
+      textEl.style.transform = "translateX(0px)";
+      textEl.style.marginInline = "0px";
+
+      const containerWidth = containerEl.clientWidth;
+      lastWidthRef.current = containerWidth;
+      const textWidth = textEl.scrollWidth;
+      const overflowPx = textWidth - containerWidth;
+
+      if (overflowPx <= 2) {
+        textEl.style.marginInline = "auto";
+        if (noticeCount > 1) {
+          timerRef.current = window.setTimeout(() => {
+            if (!disposed) onAdvance();
+          }, 4800);
+        }
+        return;
+      }
+
+      const prefersReducedMotion =
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      if (prefersReducedMotion || typeof textEl.animate !== "function") {
+        if (noticeCount > 1) {
+          timerRef.current = window.setTimeout(() => {
+            if (!disposed) onAdvance();
+          }, 5500);
+        }
+        return;
+      }
+
+      const shiftPx = overflowPx + 12;
+      const holdStartMs = 1500;
+      const glideMs = Math.max(2600, Math.round((shiftPx / 42) * 1000));
+      const holdEndMs = 1900;
+      const totalDuration = holdStartMs + glideMs + holdEndMs;
+
+      const anim = textEl.animate(
+        [
+          { transform: "translateX(0px)", offset: 0 },
+          {
+            transform: "translateX(0px)",
+            offset: holdStartMs / totalDuration,
+          },
+          {
+            transform: `translateX(-${shiftPx}px)`,
+            offset: (holdStartMs + glideMs) / totalDuration,
+          },
+          { transform: `translateX(-${shiftPx}px)`, offset: 1 },
+        ],
+        {
+          duration: totalDuration,
+          easing: "linear",
+          fill: "forwards",
+        }
+      );
+
+      if (isPointerPausedRef.current) {
+        anim.pause();
+      }
+
+      anim.onfinish = () => {
+        if (disposed) return;
+        if (noticeCount > 1) {
+          onAdvance();
+        } else {
+          startCycle();
+        }
+      };
+
+      animRef.current = anim;
+    };
+
+    startCycle();
+
+    const observer =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => {
+            const nextWidth = containerEl.clientWidth;
+            if (Math.abs(nextWidth - lastWidthRef.current) > 4) {
+              startCycle();
+            }
+          })
+        : null;
+    observer?.observe(containerEl);
+
+    return () => {
+      disposed = true;
+      observer?.disconnect();
+      cleanupTimers();
+    };
+  }, [formattedNotice, noticeCount, mobileLargeMode, pausedByScroll, onAdvance]);
+
+  function handlePause() {
+    isPointerPausedRef.current = true;
+    animRef.current?.pause();
+  }
+
+  function handleResume() {
+    isPointerPausedRef.current = false;
+    animRef.current?.play();
+  }
+
+  return (
+    <div
+      ref={containerRef}
+      onMouseEnter={handlePause}
+      onMouseLeave={handleResume}
+      onTouchStart={handlePause}
+      onTouchEnd={handleResume}
+      className="min-w-0 flex-1 overflow-hidden flex items-center"
+    >
+      <span
+        ref={textRef}
+        className={`inline-block whitespace-nowrap tracking-tight md:tracking-wide ${
+          mobileLargeMode
+            ? "text-[17.5px] font-black text-[#FFF8E1] md:text-[13.5px] lg:text-sm md:font-semibold md:text-white/95"
+            : "text-[15.5px] font-extrabold text-white md:text-[13.5px] lg:text-sm md:font-semibold md:text-white/95"
+        }`}
+      >
+        {formattedNotice}
+      </span>
+    </div>
+  );
+}
 
 export function SiteHeader({
   churchName,
@@ -160,16 +333,18 @@ export function SiteHeader({
     };
   }, [pathname]);
 
-  useEffect(() => {
-    if (topBannerNotices.length <= 1) return;
-    const timer = window.setInterval(() => {
-      setNoticeIdx((prev) => (prev + 1) % topBannerNotices.length);
-    }, 4500);
-    return () => window.clearInterval(timer);
-  }, [topBannerNotices.length]);
+  const cleanedNotices = topBannerNotices
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  const advanceNotice = useCallback(() => {
+    setNoticeIdx((prev) =>
+      cleanedNotices.length > 0 ? (prev + 1) % cleanedNotices.length : 0
+    );
+  }, [cleanedNotices.length]);
 
   const activeNotice =
-    topBannerNotices[noticeIdx % Math.max(topBannerNotices.length, 1)] ?? "";
+    cleanedNotices[noticeIdx % Math.max(cleanedNotices.length, 1)] ?? "";
 
   const activePathCategory = resolveCategoryForPathname(
     visibleNavigation,
@@ -203,38 +378,32 @@ export function SiteHeader({
           }
         }}
       >
-        {/* Top Navy Notice Bar (Visible on both Mobile & Desktop at top of scroll) */}
-        {!forceSolid && activeNotice.trim().length > 0 && (
+        {/* Top Navy Single-Line Notice Bar (Zero truncation & zero awkward wrapping on Mobile + PC) */}
+        {!forceSolid && activeNotice.length > 0 && (
           <div
             className={`bg-[#121e36] border-b border-white/15 transition-all duration-300 ${
               scrolled
-                ? "max-h-0 py-0 opacity-0 overflow-hidden border-none"
-                : "max-h-28 opacity-100"
+                ? "h-0 opacity-0 overflow-hidden border-none"
+                : mobileLargeMode
+                  ? "h-[46px] md:h-10 opacity-100"
+                  : "h-[42px] md:h-10 opacity-100"
             }`}
           >
-            {/* Mobile (< 768px): Large, High-Contrast Full-Width Notice */}
-            <div className="md:hidden px-4 py-2.5 flex items-center justify-center">
-              <p
-                className={`${
-                  mobileLargeMode
-                    ? "text-[18px] font-black text-[#FFF8E1]"
-                    : "text-[16px] font-extrabold text-white"
-                } leading-snug text-center break-keep line-clamp-2`}
-              >
-                {activeNotice.replace(/\s*·\s*/g, ", ")}
-              </p>
-            </div>
-
-            {/* Tablet & Desktop (>= 768px) */}
-            <div className="hidden md:flex max-w-[1400px] mx-auto px-6 h-10 relative items-center justify-between gap-4">
-              <div className="hidden xl:flex items-center gap-2 text-xs text-[#6dbf73] font-semibold shrink-0 whitespace-nowrap">
+            <div className="max-w-[1400px] mx-auto px-4 md:px-6 h-full flex items-center justify-between gap-4">
+              <div className="hidden xl:flex xl:min-w-[205px] items-center gap-2 text-xs text-[#6dbf73] font-semibold shrink-0 whitespace-nowrap">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#6dbf73]" />
                 <span>{shortAddress}</span>
               </div>
-              <p className="min-w-0 flex-1 mr-4 lg:mr-0 lg:flex-none lg:absolute lg:left-1/2 lg:-translate-x-1/2 text-white/90 text-[13px] lg:text-sm font-semibold tracking-wide whitespace-nowrap truncate lg:max-w-[500px] xl:max-w-[580px]">
-                {activeNotice}
-              </p>
-              <div className="ml-auto flex items-center gap-4 shrink-0 whitespace-nowrap">
+
+              <SingleLineNoticeViewport
+                noticeText={activeNotice}
+                noticeCount={cleanedNotices.length}
+                mobileLargeMode={mobileLargeMode}
+                pausedByScroll={scrolled}
+                onAdvance={advanceNotice}
+              />
+
+              <div className="hidden md:flex xl:min-w-[205px] items-center justify-end gap-4 shrink-0 whitespace-nowrap">
                 {adminRole && (
                   <Link
                     href={adminActionHref}

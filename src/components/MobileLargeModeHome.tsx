@@ -62,17 +62,8 @@ export function MobileLargeModeHome({
       : (bulletinItem?.label ?? "주보 보기");
   const sermonLabel = sermonItem?.label ?? "설교 영상";
 
-  const specialMobileNotice =
-    topBannerNotices
-      .map((line) => line.trim())
-      .find(
-        (line) =>
-          Boolean(line) &&
-          !line.startsWith("주일예배 안내") &&
-          !line.startsWith("새가족 등록 및 심방 요청은")
-      ) ?? "";
-
   const featuredCount = (bulletinItem ? 1 : 0) + (sermonItem ? 1 : 0);
+  const hasTopNotice = topBannerNotices.some((line) => line.trim().length > 0);
 
   return (
     <>
@@ -83,9 +74,7 @@ export function MobileLargeModeHome({
       <div className="md:hidden bg-[#F4F7F5]">
         <section
           className={`relative ${
-            topBannerNotices.some((line) => line.trim().length > 0)
-              ? "pt-[134px]"
-              : "pt-[76px]"
+            hasTopNotice ? "pt-[122px]" : "pt-[76px]"
           } pb-4 px-4 bg-[#1a2744] overflow-hidden`}
         >
           <img
@@ -102,15 +91,6 @@ export function MobileLargeModeHome({
               큰 글자 모드
             </span>
           </div>
-
-          {specialMobileNotice && topBannerNotices.length > 1 && (
-            <Link
-              href="/news"
-              className="relative z-10 mt-3 block rounded-xl bg-white/16 border border-white/30 px-4 py-3 text-[18px] font-black text-white leading-snug break-keep"
-            >
-              {specialMobileNotice}
-            </Link>
-          )}
         </section>
 
         <section

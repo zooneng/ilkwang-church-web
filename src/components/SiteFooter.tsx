@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Fragment } from "react";
 import { DEFAULT_NAVIGATION } from "@/components/NavigationConfig";
 import type {
   ChurchInfo,
@@ -111,16 +112,18 @@ export function SiteFooter({
                   {category.label}
                 </h4>
                 {isWorshipCategory && footerServices.length > 0 && (
-                  <ul className="space-y-1.5 text-sm mb-5">
+                  <dl className="grid grid-cols-[max-content_1fr] gap-x-3.5 gap-y-1.5 text-sm mb-5 text-gray-400">
                     {footerServices.map((svc) => (
-                      <li key={svc.id} className="flex gap-2 text-gray-400">
-                        <span className="w-16 shrink-0">
+                      <Fragment key={svc.id}>
+                        <dt className="whitespace-nowrap">
                           {svc.footerShortLabel}
-                        </span>
-                        <span>{svc.footerShortTime}</span>
-                      </li>
+                        </dt>
+                        <dd className="whitespace-nowrap tabular-nums">
+                          {svc.footerShortTime}
+                        </dd>
+                      </Fragment>
                     ))}
-                  </ul>
+                  </dl>
                 )}
                 <ul className="space-y-2.5 text-sm">
                   {category.items.map((item) => (
