@@ -7,6 +7,7 @@ import {
   composeBulletinFullContent,
   isBulletinScheduleHeading,
   normalizeCelebrationLine,
+  parseStructuredChurchNewsItems,
 } from "@/lib/format-utils";
 import type { BulletinItem } from "@/types/site-content";
 
@@ -427,16 +428,36 @@ export function BulletinBoardClient({
                               Boolean(block.heading) &&
                               block.heading!.replace(/\s+/g, "") !== "교회소식" &&
                               !(newsBlocks.length === 1 && bIdx === 0);
+                            const structuredItems =
+                              parseStructuredChurchNewsItems(block.lines);
                             return (
-                              <div key={bIdx} className="space-y-1.5">
+                              <div key={bIdx} className="space-y-2.5">
                                 {showSubheading && (
                                   <p className="text-xs font-extrabold text-[#2E7D32] tracking-wide pt-0.5">
                                     {block.heading}
                                   </p>
                                 )}
-                                <div className="space-y-1">
-                                  {block.lines.map((line, lIdx) => (
-                                    <p key={lIdx}>{line}</p>
+                                <div className="space-y-3">
+                                  {structuredItems.map((item, itemIdx) => (
+                                    <div key={itemIdx} className="space-y-0.5">
+                                      {item.heading && (
+                                        <p className="font-extrabold text-[#1a2744]">
+                                          {item.heading}
+                                        </p>
+                                      )}
+                                      {item.bodyLines.map((line, lIdx) => (
+                                        <p
+                                          key={lIdx}
+                                          className={
+                                            item.heading
+                                              ? "pl-4 text-gray-700"
+                                              : "text-gray-700"
+                                          }
+                                        >
+                                          {line}
+                                        </p>
+                                      ))}
+                                    </div>
                                   ))}
                                 </div>
                               </div>

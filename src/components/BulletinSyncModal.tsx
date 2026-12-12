@@ -165,6 +165,7 @@ export function BulletinSyncModal({
   const unregisteredPopups = popups.filter((p) => !p.alreadyExists);
   const skippedRegisteredPopups = popups.filter((p) => p.alreadyExists);
   const unregisteredBanners = banners.filter((b) => !b.alreadyExists);
+  const skippedRegisteredBanners = banners.filter((b) => b.alreadyExists);
 
   const checkedEvents = unregisteredEvents.filter(
     (e) => e.checked && e.title.trim() !== ""
@@ -404,7 +405,7 @@ export function BulletinSyncModal({
               ) : totalUnregisteredCount === 0 ? (
                 <div className="rounded-2xl bg-white border border-gray-200 p-8 text-center space-y-2">
                   <p className="text-base sm:text-lg font-black text-[#1B5E20]">
-                    이 주보의 행사 일정과 팝업 공지가 이미 모두 등록되어 있습니다.
+                    이 주보의 행사 일정, 팝업 공지, 상단 한 줄 알림이 이미 모두 등록되어 있습니다.
                   </p>
                   {skippedRegisteredEvents.length > 0 && (
                     <p className="text-xs sm:text-sm text-gray-600">
@@ -415,6 +416,17 @@ export function BulletinSyncModal({
                             `${ev.date} ${ev.matchedExistingTitle ?? ev.title}`
                         )
                         .join(", ")}
+                    </p>
+                  )}
+                  {skippedRegisteredPopups.length > 0 && (
+                    <p className="text-xs sm:text-sm text-gray-600">
+                      등록 완료 팝업:{" "}
+                      {skippedRegisteredPopups.map((p) => p.title).join(", ")}
+                    </p>
+                  )}
+                  {skippedRegisteredBanners.length > 0 && (
+                    <p className="text-xs sm:text-sm text-gray-600">
+                      등록 완료 한 줄 알림: {skippedRegisteredBanners.length}건 제외됨
                     </p>
                   )}
                 </div>
@@ -884,7 +896,8 @@ export function BulletinSyncModal({
                   </section>
 
                   {/* SECTION 3: TOP BANNER NOTICES */}
-                  {unregisteredBanners.length > 0 && (
+                  {(unregisteredBanners.length > 0 ||
+                    skippedRegisteredBanners.length > 0) && (
                     <section className="rounded-2xl bg-white border border-gray-200 p-4 sm:p-5 space-y-3.5 shadow-2xs">
                       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
                         <div className="flex items-center gap-2.5">
@@ -895,70 +908,91 @@ export function BulletinSyncModal({
                             선택 {checkedBanners.length}건
                           </span>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setBanners((prev) =>
-                              prev.map((b) => ({ ...b, checked: false }))
-                            )
-                          }
-                          className="px-2.5 py-1 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-xs font-semibold text-gray-500"
-                        >
-                          선택 해제
-                        </button>
+                        {unregisteredBanners.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setBanners((prev) =>
+                                prev.map((b) => ({ ...b, checked: false }))
+                              )
+                            }
+                            className="px-2.5 py-1 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-xs font-semibold text-gray-500"
+                          >
+                            선택 해제
+                          </button>
+                        )}
                       </div>
 
-                      <div className="space-y-2">
-                        {unregisteredBanners.map((b) => (
-                          <div
-                            key={b.key}
-                            className={`rounded-xl border p-3 flex flex-col sm:flex-row sm:items-center gap-2.5 transition-colors ${
-                              b.checked
-                                ? "border-[#2E7D32] bg-[#F8FAF8]"
-                                : "border-gray-200 bg-white opacity-75"
-                            }`}
-                          >
-                            <div className="flex items-center gap-2.5 shrink-0">
+                      {unregisteredBanners.length === 0 ? (
+                        <p className="text-sm font-semibold text-gray-600 py-1">
+                          새로 추가할 상단 한 줄 알림이 없습니다.
+                        </p>
+                      ) : (
+                        <div className="space-y-2">
+                          {unregisteredBanners.map((b) => (
+                            <div
+                              key={b.key}
+                              className={`rounded-xl border p-3 flex flex-col sm:flex-row sm:items-center gap-2.5 transition-colors ${
+                                b.checked
+                                  ? "border-[#2E7D32] bg-[#F8FAF8]"
+                                  : "border-gray-200 bg-white opacity-75"
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 shrink-0">
+                                <input
+                                  type="checkbox"
+                                  checked={b.checked}
+                                  onChange={(e) =>
+                                    setBanners((prev) =>
+                                      prev.map((item) =>
+                                        item.key === b.key
+                                          ? {
+                                              ...item,
+                                              checked: e.target.checked,
+                                            }
+                                          : item
+                                      )
+                                    )
+                                  }
+                                  className="w-5 h-5 rounded border-gray-300 text-[#2E7D32]"
+                                />
+                                <ItemStatusPill
+                                  checked={b.checked}
+                                  alreadyExists={b.alreadyExists}
+                                />
+                              </div>
                               <input
-                                type="checkbox"
-                                checked={b.checked}
+                                type="text"
+                                aria-label="상단 한 줄 알림 문구"
+                                value={b.text}
                                 onChange={(e) =>
                                   setBanners((prev) =>
                                     prev.map((item) =>
                                       item.key === b.key
-                                        ? {
-                                            ...item,
-                                            checked: e.target.checked,
-                                          }
+                                        ? { ...item, text: e.target.value }
                                         : item
                                     )
                                   )
                                 }
-                                className="w-5 h-5 rounded border-gray-300 text-[#2E7D32]"
-                              />
-                              <ItemStatusPill
-                                checked={b.checked}
-                                alreadyExists={b.alreadyExists}
+                                className="flex-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs sm:text-sm font-bold"
                               />
                             </div>
-                            <input
-                              type="text"
-                              aria-label="상단 한 줄 알림 문구"
-                              value={b.text}
-                              onChange={(e) =>
-                                setBanners((prev) =>
-                                  prev.map((item) =>
-                                    item.key === b.key
-                                      ? { ...item, text: e.target.value }
-                                      : item
-                                  )
-                                )
-                              }
-                              className="flex-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs sm:text-sm font-bold"
-                            />
-                          </div>
-                        ))}
-                      </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {skippedRegisteredBanners.length > 0 && (
+                        <div className="rounded-xl bg-gray-50 border border-gray-200 px-3.5 py-2.5 text-xs text-gray-600">
+                          <span className="font-extrabold text-gray-700">
+                            이미 등록된 한 줄 알림 제외 ({skippedRegisteredBanners.length}건):{" "}
+                          </span>
+                          <span>
+                            {skippedRegisteredBanners
+                              .map((b) => b.text.split(" — ")[0] ?? b.text)
+                              .join(", ")}
+                          </span>
+                        </div>
+                      )}
                     </section>
                   )}
                 </div>

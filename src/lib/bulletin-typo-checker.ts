@@ -297,6 +297,12 @@ const TYPO_RULES: readonly TypoRule[] = [
     reason: () => "'성탄졀' 오타가 있습니다 ('성탄절').",
   },
   {
+    id: "seongchan-chukha",
+    pattern: /성찬(\s*축하)/g,
+    replaceWith: "성탄$1",
+    reason: () => "'성찬축하' 오타가 있습니다 ('성탄축하').",
+  },
+  {
     id: "double-colon",
     pattern: /(\d{1,3})::(\d{1,3})/g,
     replaceWith: "$1:$2",

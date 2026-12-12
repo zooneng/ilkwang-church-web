@@ -157,6 +157,183 @@ export function isBulletinScheduleHeading(heading: string | null): boolean {
   return /(?:일정|행사)/.test(heading);
 }
 
+export interface StructuredChurchNewsItem {
+  readonly heading: string | null;
+  readonly numberPrefix?: string;
+  readonly topic?: string;
+  readonly bodyLines: readonly string[];
+}
+
+function normalizeChurchNewsTopicLabel(rawTopic: string): string {
+  const trimmed = rawTopic.trim().replace(/\s+/g, " ");
+  if (/^(?:[가-힣]\s+){1,5}[가-힣]$/u.test(trimmed)) {
+    return trimmed.replace(/\s+/g, "");
+  }
+  return trimmed;
+}
+
+function hasBalancedParentheses(text: string): boolean {
+  let depth = 0;
+  for (const ch of text) {
+    if (ch === "(") depth += 1;
+    if (ch === ")") {
+      depth -= 1;
+      if (depth < 0) return false;
+    }
+  }
+  return depth === 0;
+}
+
+export function formatBulletinChurchNewsLine(rawLine: string): readonly string[] {
+  const trimmed = rawLine.trim();
+  if (!trimmed) {
+    return [""];
+  }
+
+  // Case 1: Numbered topic with trailing colon only ("2. 말씀축제:")
+  const trailingColonMatch =
+    /^(\d{1,2}[.)])\s*([^:：]{1,28}?)\s*[:：]\s*$/u.exec(trimmed);
+  if (trailingColonMatch) {
+    const numPrefix = trailingColonMatch[1]!;
+    const rawTopic = trailingColonMatch[2]!;
+    if (
+      hasBalancedParentheses(rawTopic) &&
+      !/[가-힣](?:다|요)\.\s/u.test(rawTopic)
+    ) {
+      return [`${numPrefix} ${normalizeChurchNewsTopicLabel(rawTopic)}`];
+    }
+  }
+
+  // Case 2: Numbered topic + colon + inline body ("2. 말씀축제: 오늘 낮, 오후 예배는...")
+  const inlineColonMatch =
+    /^(\d{1,2}[.)])\s*([^:：]{1,28}?)\s*[:：]\s*(.+)$/u.exec(trimmed);
+  if (inlineColonMatch) {
+    const numPrefix = inlineColonMatch[1]!;
+    const rawTopic = inlineColonMatch[2]!;
+    const body = inlineColonMatch[3]!.trim();
+    const isClockTimeSplit =
+      /\d$/u.test(rawTopic.trim()) && /^\d{2}(?!\d)/u.test(body);
+
+    if (
+      !isClockTimeSplit &&
+      body.length > 0 &&
+      hasBalancedParentheses(rawTopic) &&
+      !/[가-힣](?:다|요)\.\s/u.test(rawTopic)
+    ) {
+      return [
+        `${numPrefix} ${normalizeChurchNewsTopicLabel(rawTopic)}`,
+        body,
+      ];
+    }
+  }
+
+  return [trimmed];
+}
+
+export function formatBulletinChurchNewsText(rawNews: string): string {
+  if (!rawNews.trim()) {
+    return "";
+  }
+  const out: string[] = [];
+  for (const rawLine of rawNews.split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      if (out.length > 0 && out[out.length - 1] !== "") {
+        out.push("");
+      }
+      continue;
+    }
+    if (/^\[.+\]$/u.test(trimmed)) {
+      out.push(trimmed);
+      continue;
+    }
+    out.push(...formatBulletinChurchNewsLine(trimmed));
+  }
+  return out.join("\n").trim();
+}
+
+export function parseStructuredChurchNewsItems(
+  rawLines: readonly string[]
+): readonly StructuredChurchNewsItem[] {
+  const expanded: { readonly text: string; readonly splitFromColon: boolean }[] =
+    [];
+
+  for (const rawLine of rawLines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    const formatted = formatBulletinChurchNewsLine(trimmed);
+    if (formatted.length === 2) {
+      expanded.push({ text: formatted[0]!, splitFromColon: true });
+      expanded.push({ text: formatted[1]!, splitFromColon: false });
+    } else {
+      expanded.push({ text: formatted[0]!, splitFromColon: false });
+    }
+  }
+
+  const items: {
+    heading: string | null;
+    numberPrefix?: string;
+    topic?: string;
+    bodyLines: string[];
+  }[] = [];
+
+  for (let i = 0; i < expanded.length; i += 1) {
+    const { text, splitFromColon } = expanded[i]!;
+    const numberedMatch = /^(\d{1,2}[.)])\s+(.+)$/u.exec(text);
+
+    if (numberedMatch) {
+      const numberPrefix = numberedMatch[1]!;
+      const rest = numberedMatch[2]!.trim();
+      const nextEntry = expanded[i + 1];
+      const hasContinuationAfter =
+        Boolean(nextEntry) &&
+        !/^\d{1,2}[.)]\s+/u.test(nextEntry!.text) &&
+        !/^[•·▪-]\s+/u.test(nextEntry!.text);
+      const looksLikeShortTopic =
+        splitFromColon ||
+        (rest.length <= 28 &&
+          hasContinuationAfter &&
+          !/[가-힣](?:다|요|음|시오)[.!?]?$/u.test(rest));
+
+      if (looksLikeShortTopic) {
+        items.push({
+          heading: `${numberPrefix} ${rest}`,
+          numberPrefix,
+          topic: rest,
+          bodyLines: [],
+        });
+      } else {
+        items.push({
+          heading: `${numberPrefix} ${rest}`,
+          numberPrefix,
+          bodyLines: [],
+        });
+      }
+      continue;
+    }
+
+    if (/^[•·▪-]\s+/u.test(text)) {
+      items.push({
+        heading: null,
+        bodyLines: [text],
+      });
+      continue;
+    }
+
+    const last = items[items.length - 1];
+    if (last) {
+      last.bodyLines.push(text);
+    } else {
+      items.push({
+        heading: null,
+        bodyLines: [text],
+      });
+    }
+  }
+
+  return items;
+}
+
 export function splitBulletinNewsAndSchedule(
   fullContent: string | undefined,
   bulletinIsoDate: string

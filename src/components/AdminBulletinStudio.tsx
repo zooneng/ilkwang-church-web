@@ -17,6 +17,7 @@ import type { ParsedBulletinDraft } from "@/lib/hwp-parser";
 import {
   composeBulletinFullContent,
   createClientSafeId,
+  formatBulletinChurchNewsText,
   formatBulletinDateTitle,
   formatDefaultBulletinScheduleTitle,
   formatDefaultBulletinVolume,
@@ -25,6 +26,7 @@ import {
   isAutoBulletinScheduleTitle,
   isAutoBulletinVolume,
   normalizeCelebrationLine,
+  parseStructuredChurchNewsItems,
   splitBulletinNewsAndSchedule,
 } from "@/lib/format-utils";
 import { readJsonResponseSafe } from "@/lib/media-utils";
@@ -423,10 +425,14 @@ export function AdminBulletinStudio({
             .map((line) => normalizeCelebrationLine(line, resolvedDate))
             .filter(Boolean);
 
-          const split = splitBulletinNewsAndSchedule(
+          const rawSplit = splitBulletinNewsAndSchedule(
             parsed.fullContent,
             resolvedDate
           );
+          const split = {
+            ...rawSplit,
+            churchNews: formatBulletinChurchNewsText(rawSplit.churchNews),
+          };
           const composedFull = composeBulletinFullContent(split, resolvedDate);
 
           createdItems.push({
@@ -515,7 +521,7 @@ export function AdminBulletinStudio({
         parsed.fullContent,
         resolvedDate
       );
-      setNewChurchNews(split.churchNews);
+      setNewChurchNews(formatBulletinChurchNewsText(split.churchNews));
       setNewScheduleTitle(split.scheduleTitle);
       setNewChurchSchedule(split.churchSchedule);
       setNewCelebrationsText(parsed.celebrations.join("\n"));
@@ -563,7 +569,7 @@ export function AdminBulletinStudio({
       .map((l) => normalizeCelebrationLine(l, newDate))
       .filter(Boolean);
 
-    const trimmedNews = newChurchNews.trim();
+    const trimmedNews = formatBulletinChurchNewsText(newChurchNews);
     const trimmedSchedule = newChurchSchedule.trim();
     const resolvedScheduleTitle =
       newScheduleTitle.trim() || formatDefaultBulletinScheduleTitle(newDate);
@@ -649,7 +655,11 @@ export function AdminBulletinStudio({
           if (b.id !== bulId) return b;
           const nextDate = parsed.date ?? b.date;
           const nextFull = parsed.fullContent || (b.fullContent ?? "");
-          const split = splitBulletinNewsAndSchedule(nextFull, nextDate);
+          const rawSplit = splitBulletinNewsAndSchedule(nextFull, nextDate);
+          const split = {
+            ...rawSplit,
+            churchNews: formatBulletinChurchNewsText(rawSplit.churchNews),
+          };
           const composedFull = composeBulletinFullContent(split, nextDate);
           return {
             ...b,
@@ -817,6 +827,10 @@ export function AdminBulletinStudio({
     .split("\n")
     .map((l) => l.trim())
     .filter(Boolean);
+  const previewNewsItems = useMemo(
+    () => parseStructuredChurchNewsItems(previewNewsLines),
+    [previewNewsLines]
+  );
 
   return (
     <div className="bg-white rounded-2xl border border-gray-200 p-4 sm:p-6 space-y-5 shadow-xs">
@@ -1076,16 +1090,33 @@ export function AdminBulletinStudio({
 
             <div className="space-y-3">
               <div className="rounded-xl border border-gray-200 bg-white p-4 space-y-2">
-                <label className="block text-sm font-extrabold text-[#1a2744]">
-                  교회 소식
-                </label>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-sm font-extrabold text-[#1a2744]">
+                    교회 소식
+                  </label>
+                  {newChurchNews.trim().length > 0 &&
+                    formatBulletinChurchNewsText(newChurchNews) !==
+                      newChurchNews.trim() && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setNewChurchNews(
+                            formatBulletinChurchNewsText(newChurchNews)
+                          )
+                        }
+                        className="px-2.5 py-1 rounded-lg bg-[#E8F5E9] hover:bg-[#2E7D32] text-[#1B5E20] hover:text-white text-xs font-bold transition-colors"
+                      >
+                        제목 줄바꿈 정리
+                      </button>
+                    )}
+                </div>
                 <textarea
-                  rows={5}
+                  rows={6}
                   lang="ko"
                   spellCheck={true}
                   value={newChurchNews}
                   onChange={(e) => setNewChurchNews(e.target.value)}
-                  placeholder={"1. 예배 안내: ...\n2. 모임 안내: ..."}
+                  placeholder={"1. 말씀축제\n오늘 낮, 오후 예배는 송년말씀축제의 시간으로 갖습니다.\n2. 성탄절\n..."}
                   className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2.5 text-sm sm:text-base leading-relaxed"
                 />
               </div>
@@ -1207,21 +1238,42 @@ export function AdminBulletinStudio({
                 </div>
 
                 <div className="space-y-3">
-                  <div className="rounded-xl border border-gray-200 p-4 space-y-1.5">
+                  <div className="rounded-xl border border-gray-200 p-4 space-y-2.5">
                     <p className="font-black text-[#1a2744] border-b border-gray-100 pb-1.5">
                       교회 소식
                     </p>
-                    {previewNewsLines.length === 0 ? (
+                    {previewNewsItems.length === 0 ? (
                       <p className="text-gray-400 text-sm">입력된 소식 없음</p>
                     ) : (
-                      previewNewsLines.map((line, i) => (
-                        <p key={i} className="text-gray-800 break-keep">
-                          <HighlightedText
-                            text={line}
-                            terms={composerHighlightTerms}
-                          />
-                        </p>
-                      ))
+                      <div className="space-y-3">
+                        {previewNewsItems.map((item, i) => (
+                          <div key={i} className="space-y-0.5">
+                            {item.heading && (
+                              <p className="font-extrabold text-[#1a2744] break-keep">
+                                <HighlightedText
+                                  text={item.heading}
+                                  terms={composerHighlightTerms}
+                                />
+                              </p>
+                            )}
+                            {item.bodyLines.map((line, lIdx) => (
+                              <p
+                                key={lIdx}
+                                className={
+                                  item.heading
+                                    ? "pl-4 text-gray-800 break-keep"
+                                    : "text-gray-800 break-keep"
+                                }
+                              >
+                                <HighlightedText
+                                  text={line}
+                                  terms={composerHighlightTerms}
+                                />
+                              </p>
+                            ))}
+                          </div>
+                        ))}
+                      </div>
                     )}
                   </div>
 
@@ -1742,15 +1794,55 @@ export function AdminBulletinStudio({
 
                         <div className="space-y-2.5">
                           <div className="rounded-xl border border-gray-200 bg-white p-3.5 space-y-1.5">
-                            <label className="block text-xs font-extrabold text-[#1a2744]">
-                              교회 소식
-                            </label>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <label className="block text-xs font-extrabold text-[#1a2744]">
+                                교회 소식
+                              </label>
+                              {bulParts.churchNews.trim().length > 0 &&
+                                formatBulletinChurchNewsText(
+                                  bulParts.churchNews
+                                ) !== bulParts.churchNews.trim() && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const formatted =
+                                        formatBulletinChurchNewsText(
+                                          bulParts.churchNews
+                                        );
+                                      onUpdateBulletins(
+                                        bulletins.map((b) => {
+                                          if (b.id !== bul.id) return b;
+                                          const cur = resolveBulletinParts(b);
+                                          const composed =
+                                            composeBulletinFullContent(
+                                              {
+                                                churchNews: formatted,
+                                                scheduleTitle: cur.scheduleTitle,
+                                                churchSchedule:
+                                                  cur.churchSchedule,
+                                              },
+                                              b.date
+                                            );
+                                          return {
+                                            ...b,
+                                            churchNews: formatted,
+                                            fullContent: composed || undefined,
+                                          };
+                                        })
+                                      );
+                                    }}
+                                    className="px-2.5 py-0.5 rounded-md bg-[#E8F5E9] hover:bg-[#2E7D32] text-[#1B5E20] hover:text-white text-[11px] font-bold transition-colors"
+                                  >
+                                    제목 줄바꿈 정리
+                                  </button>
+                                )}
+                            </div>
                             <textarea
-                              rows={4}
+                              rows={5}
                               lang="ko"
                               spellCheck={true}
                               value={bulParts.churchNews}
-                              placeholder={"1. 예배 안내: ...\n2. 모임 안내: ..."}
+                              placeholder={"1. 말씀축제\n오늘 낮, 오후 예배는...\n2. 성탄절\n..."}
                               onChange={(e) => {
                                 const nextNews = e.target.value;
                                 onUpdateBulletins(

@@ -1,5 +1,6 @@
 import { inflateRawSync } from "node:zlib";
 import {
+  formatBulletinChurchNewsLine,
   formatBulletinDateTitle,
   formatCelebrationValueList,
   formatDefaultBulletinVolume,
@@ -1601,7 +1602,7 @@ function extractAnnouncementsAndCelebrations(
       continue;
     }
 
-    out.push(normalizeSpacedTopicPrefix(line));
+    out.push(...formatBulletinChurchNewsLine(normalizeSpacedTopicPrefix(line)));
     i += 1;
   }
 
