@@ -27,7 +27,20 @@ export const ALLOWED_BUCKETS = new Set([
   "notices",
 ]);
 
-export const MAX_FILE_BYTES = 50 * 1024 * 1024; // 50 MB
+export const MAX_FILE_BYTES = 50 * 1024 * 1024; // 50 MB single cloud object limit
+export const MAX_SINGLE_CLOUD_OBJECT_BYTES = 48 * 1024 * 1024; // 48 MB safe threshold before chunking
+export const CHUNK_PART_BYTES = 45 * 1024 * 1024; // 45 MB per chunk part
+export const MAX_CHUNKED_DOCUMENT_BYTES = 200 * 1024 * 1024; // 200 MB total for multi-part documents
+
+export const CHUNKABLE_DOCUMENT_EXTENSIONS = new Set([
+  ".pdf",
+  ".hwp",
+  ".hwpx",
+  ".doc",
+  ".docx",
+  ".ppt",
+  ".pptx",
+]);
 
 export function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;

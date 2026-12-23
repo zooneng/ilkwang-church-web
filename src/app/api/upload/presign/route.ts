@@ -12,9 +12,12 @@ import { checkRateLimit, getClientIp } from "@/lib/security";
 import {
   ALLOWED_BUCKETS,
   ALLOWED_EXTENSIONS,
+  CHUNK_PART_BYTES,
+  CHUNKABLE_DOCUMENT_EXTENSIONS,
   formatFileSize,
   GALLERY_MEDIA_EXTENSIONS,
   hasValidMagicBytes,
+  MAX_CHUNKED_DOCUMENT_BYTES,
   MAX_FILE_BYTES,
   resolveMimeType,
   sanitizeBaseName,
@@ -30,6 +33,11 @@ interface PresignRequestBody {
   readonly bucket?: string;
   readonly storedName?: string;
   readonly ext?: string;
+  readonly isChunkPart?: boolean;
+  readonly partIndex?: number;
+  readonly totalParts?: number;
+  readonly totalFileSize?: number;
+  readonly uploadSessionId?: string;
 }
 
 export async function POST(request: Request) {
@@ -93,12 +101,39 @@ export async function POST(request: Request) {
       );
     }
 
+    const isContinuationChunk =
+      Boolean(body.isChunkPart) &&
+      typeof body.partIndex === "number" &&
+      body.partIndex > 0;
+
+    if (isContinuationChunk) {
+      if (
+        role !== "site_admin" ||
+        !CHUNKABLE_DOCUMENT_EXTENSIONS.has(ext) ||
+        !/\.part[1-5]\.[a-z0-9]+$/i.test(storedName)
+      ) {
+        return NextResponse.json(
+          { error: "분할 업로드 검증 파라미터가 올바르지 않습니다." },
+          { status: 400 }
+        );
+      }
+    }
+
     try {
       const headBuf = await readCloudObjectHeadBytes({
         bucketFolder: rawBucket,
         storedName,
         maxBytes: 64,
       });
+      if (isContinuationChunk) {
+        if (headBuf.length === 0) {
+          return NextResponse.json(
+            { error: "분할 업로드 조각이 비어 있습니다." },
+            { status: 400 }
+          );
+        }
+        return NextResponse.json({ ok: true });
+      }
       if (!hasValidMagicBytes(ext, headBuf)) {
         await deleteCloudStorageObject({
           bucketFolder: rawBucket,
@@ -113,6 +148,7 @@ export async function POST(request: Request) {
       }
       return NextResponse.json({ ok: true });
     } catch (error: unknown) {
+      console.error("[upload/presign] Failed to verify uploaded object:", error);
       const message =
         error instanceof Error
           ? error.message
@@ -125,6 +161,10 @@ export async function POST(request: Request) {
   const rawFileName = path.basename(String(body.fileName ?? "").trim());
   const fileSize = Number(body.fileSize ?? 0);
   const rawBucket = String(body.bucket ?? "resources");
+  const isChunkPart = Boolean(body.isChunkPart);
+  const partIndex = Number(body.partIndex ?? 0);
+  const totalParts = Number(body.totalParts ?? 1);
+  const totalFileSize = Number(body.totalFileSize ?? fileSize);
 
   if (!rawFileName) {
     return NextResponse.json(
@@ -138,15 +178,48 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
-  if (fileSize > MAX_FILE_BYTES) {
-    return NextResponse.json(
-      { error: "파일 크기는 최대 50MB까지 허용됩니다." },
-      { status: 400 }
-    );
-  }
 
   const parsedPath = path.parse(rawFileName);
   const ext = parsedPath.ext.toLowerCase();
+
+  if (isChunkPart) {
+    if (role !== "site_admin" || !CHUNKABLE_DOCUMENT_EXTENSIONS.has(ext)) {
+      return NextResponse.json(
+        { error: "대용량 분할 업로드는 관리자 문서 파일에만 지원됩니다." },
+        { status: 400 }
+      );
+    }
+    if (
+      !Number.isInteger(partIndex) ||
+      !Number.isInteger(totalParts) ||
+      totalParts < 2 ||
+      totalParts > 6 ||
+      partIndex < 0 ||
+      partIndex >= totalParts
+    ) {
+      return NextResponse.json(
+        { error: "분할 업로드 조각 번호가 올바르지 않습니다." },
+        { status: 400 }
+      );
+    }
+    if (fileSize > CHUNK_PART_BYTES) {
+      return NextResponse.json(
+        { error: "개별 분할 조각 크기가 한도(45MB)를 초과했습니다." },
+        { status: 400 }
+      );
+    }
+    if (!Number.isFinite(totalFileSize) || totalFileSize > MAX_CHUNKED_DOCUMENT_BYTES) {
+      return NextResponse.json(
+        { error: "문서 파일 크기는 최대 200MB까지 허용됩니다." },
+        { status: 400 }
+      );
+    }
+  } else if (fileSize > MAX_FILE_BYTES) {
+    return NextResponse.json(
+      { error: "파일 크기는 최대 50MB(문서는 분할 업로드 시 200MB)까지 허용됩니다." },
+      { status: 400 }
+    );
+  }
 
   if (role === "photo_admin") {
     if (rawBucket !== "gallery") {
@@ -186,8 +259,17 @@ export async function POST(request: Request) {
 
   try {
     const safeStem = sanitizeBaseName(parsedPath.name);
-    const storedName = `${Date.now()}-${randomUUID().slice(0, 8)}-${safeStem}${ext}`;
-    const resolvedMime = resolveMimeType(ext, body.contentType);
+    const rawSession = String(body.uploadSessionId ?? "").trim();
+    const sessionToken =
+      isChunkPart && /^[A-Za-z0-9-]{6,28}$/.test(rawSession)
+        ? rawSession
+        : `${Date.now()}-${randomUUID().slice(0, 8)}`;
+    const storedName = isChunkPart
+      ? `${sessionToken}-${safeStem}.part${partIndex}${ext}`
+      : `${Date.now()}-${randomUUID().slice(0, 8)}-${safeStem}${ext}`;
+    const resolvedMime = isChunkPart
+      ? "application/octet-stream"
+      : resolveMimeType(ext, body.contentType);
     const signed = await createSignedCloudUploadUrl({
       bucketFolder: bucket,
       storedName,
@@ -202,9 +284,10 @@ export async function POST(request: Request) {
       ext,
       contentType: resolvedMime,
       fileName: rawFileName,
-      sizeLabel: formatFileSize(fileSize),
+      sizeLabel: formatFileSize(isChunkPart ? totalFileSize : fileSize),
     });
   } catch (error: unknown) {
+    console.error("[upload/presign] Failed to create signed upload URL:", error);
     const message =
       error instanceof Error
         ? error.message

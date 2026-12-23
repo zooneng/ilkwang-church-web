@@ -1,4 +1,4 @@
-import { inflateRawSync } from "node:zlib";
+import { inflateRawBytes } from "./deflate-raw";
 import {
   formatBulletinChurchNewsLine,
   formatBulletinDateTitle,
@@ -33,7 +33,46 @@ const HWP5_EXTENDED_CONTROLS = new Set([
   1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
 ]);
 
-function startsWith(buf: Buffer, sig: readonly number[]): boolean {
+const EMPTY_BYTES = new Uint8Array(0);
+const UTF8_DECODER = new TextDecoder("utf-8");
+const UTF16LE_DECODER = new TextDecoder("utf-16le");
+
+function readU16LE(buf: Uint8Array, offset: number): number {
+  return (buf[offset]! | (buf[offset + 1]! << 8)) >>> 0;
+}
+
+function readU32LE(buf: Uint8Array, offset: number): number {
+  return (
+    (buf[offset]! |
+      (buf[offset + 1]! << 8) |
+      (buf[offset + 2]! << 16) |
+      (buf[offset + 3]! << 24)) >>>
+    0
+  );
+}
+
+function concatBytes(
+  chunks: readonly Uint8Array[],
+  maxByteLen?: number
+): Uint8Array {
+  let total = 0;
+  for (const c of chunks) {
+    total += c.length;
+  }
+  const targetLen =
+    maxByteLen !== undefined ? Math.min(total, maxByteLen) : total;
+  const out = new Uint8Array(targetLen);
+  let offset = 0;
+  for (const c of chunks) {
+    if (offset >= targetLen) break;
+    const copyLen = Math.min(c.length, targetLen - offset);
+    out.set(c.subarray(0, copyLen), offset);
+    offset += copyLen;
+  }
+  return out;
+}
+
+function startsWith(buf: Uint8Array, sig: readonly number[]): boolean {
   if (buf.length < sig.length) return false;
   for (let i = 0; i < sig.length; i += 1) {
     if (buf[i] !== sig[i]) return false;
@@ -70,14 +109,22 @@ function decodeXmlEntities(input: string): string {
 
 interface ZipEntryData {
   readonly name: string;
-  readonly data: Buffer;
+  readonly data: Uint8Array;
 }
 
-function readZipEntries(buf: Buffer): readonly ZipEntryData[] {
+function isRelevantBulletinZipEntry(name: string): boolean {
+  return (
+    /^Contents\/section\d+\.xml$/i.test(name) ||
+    name.toLowerCase() === "word/document.xml" ||
+    /preview\/prvtext\.txt$/i.test(name)
+  );
+}
+
+function readZipEntries(buf: Uint8Array): readonly ZipEntryData[] {
   let eocdOffset = -1;
   const minOffset = Math.max(0, buf.length - 65557);
   for (let i = buf.length - 22; i >= minOffset; i -= 1) {
-    if (buf.readUInt32LE(i) === 0x06054b50) {
+    if (readU32LE(buf, i) === 0x06054b50) {
       eocdOffset = i;
       break;
     }
@@ -86,30 +133,33 @@ function readZipEntries(buf: Buffer): readonly ZipEntryData[] {
     throw new Error("유효한 압축 문서(HWPX, DOCX) 구조가 아닙니다.");
   }
 
-  const totalEntries = buf.readUInt16LE(eocdOffset + 10);
-  const cdOffset = buf.readUInt32LE(eocdOffset + 16);
+  const totalEntries = readU16LE(buf, eocdOffset + 10);
+  const cdOffset = readU32LE(buf, eocdOffset + 16);
   const entries: ZipEntryData[] = [];
 
   let ptr = cdOffset;
   for (let idx = 0; idx < totalEntries && ptr + 46 <= buf.length; idx += 1) {
-    if (buf.readUInt32LE(ptr) !== 0x02014b50) break;
-    const compressionMethod = buf.readUInt16LE(ptr + 10);
-    const compressedSize = buf.readUInt32LE(ptr + 20);
-    const fileNameLen = buf.readUInt16LE(ptr + 28);
-    const extraLen = buf.readUInt16LE(ptr + 30);
-    const commentLen = buf.readUInt16LE(ptr + 32);
-    const localHeaderOffset = buf.readUInt32LE(ptr + 42);
+    if (readU32LE(buf, ptr) !== 0x02014b50) break;
+    const compressionMethod = readU16LE(buf, ptr + 10);
+    const compressedSize = readU32LE(buf, ptr + 20);
+    const fileNameLen = readU16LE(buf, ptr + 28);
+    const extraLen = readU16LE(buf, ptr + 30);
+    const commentLen = readU16LE(buf, ptr + 32);
+    const localHeaderOffset = readU32LE(buf, ptr + 42);
 
-    const name = buf
-      .subarray(ptr + 46, ptr + 46 + fileNameLen)
-      .toString("utf8");
+    const name = UTF8_DECODER.decode(
+      buf.subarray(ptr + 46, ptr + 46 + fileNameLen)
+    );
     ptr += 46 + fileNameLen + extraLen + commentLen;
 
-    if (localHeaderOffset + 30 > buf.length) continue;
-    if (buf.readUInt32LE(localHeaderOffset) !== 0x04034b50) continue;
+    // Skip embedded BinData/* and word/media/* images so large documents parse instantaneously
+    if (!isRelevantBulletinZipEntry(name)) continue;
 
-    const localNameLen = buf.readUInt16LE(localHeaderOffset + 26);
-    const localExtraLen = buf.readUInt16LE(localHeaderOffset + 28);
+    if (localHeaderOffset + 30 > buf.length) continue;
+    if (readU32LE(buf, localHeaderOffset) !== 0x04034b50) continue;
+
+    const localNameLen = readU16LE(buf, localHeaderOffset + 26);
+    const localExtraLen = readU16LE(buf, localHeaderOffset + 28);
     const dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen;
     const dataEnd = dataStart + compressedSize;
     if (dataEnd > buf.length) continue;
@@ -118,7 +168,7 @@ function readZipEntries(buf: Buffer): readonly ZipEntryData[] {
     if (compressionMethod === 0) {
       entries.push({ name, data: rawSlice });
     } else if (compressionMethod === 8) {
-      entries.push({ name, data: inflateRawSync(rawSlice) });
+      entries.push({ name, data: inflateRawBytes(rawSlice) });
     }
   }
 
@@ -141,7 +191,7 @@ function extractXmlParagraphLines(xml: string): string[] {
 }
 
 function extractTextFromZipContainer(
-  buf: Buffer,
+  buf: Uint8Array,
   extHint: string
 ): { readonly format: "hwpx" | "docx"; readonly lines: readonly string[] } {
   const entries = readZipEntries(buf);
@@ -153,7 +203,7 @@ function extractTextFromZipContainer(
   if (hwpxSections.length > 0) {
     const lines: string[] = [];
     for (const sec of hwpxSections) {
-      lines.push(...extractXmlParagraphLines(sec.data.toString("utf8")));
+      lines.push(...extractXmlParagraphLines(UTF8_DECODER.decode(sec.data)));
     }
     return { format: "hwpx", lines };
   }
@@ -164,7 +214,7 @@ function extractTextFromZipContainer(
   if (docxMain) {
     return {
       format: "docx",
-      lines: extractXmlParagraphLines(docxMain.data.toString("utf8")),
+      lines: extractXmlParagraphLines(UTF8_DECODER.decode(docxMain.data)),
     };
   }
 
@@ -172,8 +222,7 @@ function extractTextFromZipContainer(
     /preview\/prvtext\.txt$/i.test(e.name)
   );
   if (prvTxt) {
-    const lines = prvTxt.data
-      .toString("utf8")
+    const lines = UTF8_DECODER.decode(prvTxt.data)
       .split(/\r?\n/)
       .map(cleanExtractedLine)
       .filter(Boolean);
@@ -196,12 +245,12 @@ interface OleDirectoryEntry {
   readonly streamSize: number;
 }
 
-function decodeHwpParaText(rec: Buffer): string {
+function decodeHwpParaText(rec: Uint8Array): string {
   const wordCount = Math.floor(rec.length / 2);
   const chars: string[] = [];
 
   for (let i = 0; i < wordCount; i += 1) {
-    const code = rec.readUInt16LE(i * 2);
+    const code = readU16LE(rec, i * 2);
     if (code === 0) continue;
 
     if (code === 10 || code === 13) {
@@ -213,7 +262,7 @@ function decodeHwpParaText(rec: Buffer): string {
       if (code === 9) {
         chars.push("  ");
       }
-      if (i + 7 < wordCount && rec.readUInt16LE((i + 7) * 2) === code) {
+      if (i + 7 < wordCount && readU16LE(rec, (i + 7) * 2) === code) {
         i += 7;
       }
       continue;
@@ -234,7 +283,7 @@ function decodeHwpParaText(rec: Buffer): string {
     }
 
     if (code >= 0xd800 && code <= 0xdbff && i + 1 < wordCount) {
-      const low = rec.readUInt16LE((i + 1) * 2);
+      const low = readU16LE(rec, (i + 1) * 2);
       if (low >= 0xdc00 && low <= 0xdfff) {
         const cp = ((code - 0xd800) << 10) + (low - 0xdc00) + 0x10000;
         chars.push(String.fromCodePoint(cp));
@@ -249,32 +298,32 @@ function decodeHwpParaText(rec: Buffer): string {
   return chars.join("");
 }
 
-function extractTextFromHwp5Ole(buf: Buffer): readonly string[] {
+function extractTextFromHwp5Ole(buf: Uint8Array): readonly string[] {
   if (buf.length < 512) {
     throw new Error("손상되었거나 너무 작은 HWP 파일입니다.");
   }
 
-  const sectorShift = buf.readUInt16LE(30);
-  const miniSectorShift = buf.readUInt16LE(32);
+  const sectorShift = readU16LE(buf, 30);
+  const miniSectorShift = readU16LE(buf, 32);
   const sectorSize = 1 << sectorShift;
   const miniSectorSize = 1 << miniSectorShift;
 
-  const firstDirSector = buf.readUInt32LE(48);
-  const miniStreamCutoff = buf.readUInt32LE(56);
-  const firstMiniFatSector = buf.readUInt32LE(60);
-  const numMiniFatSectors = buf.readUInt32LE(64);
-  const firstDifatSector = buf.readUInt32LE(68);
-  const numDifatSectors = buf.readUInt32LE(72);
+  const firstDirSector = readU32LE(buf, 48);
+  const miniStreamCutoff = readU32LE(buf, 56);
+  const firstMiniFatSector = readU32LE(buf, 60);
+  const numMiniFatSectors = readU32LE(buf, 64);
+  const firstDifatSector = readU32LE(buf, 68);
+  const numDifatSectors = readU32LE(buf, 72);
 
-  function readSectorSlice(secId: number): Buffer {
+  function readSectorSlice(secId: number): Uint8Array {
     const start = (secId + 1) * sectorSize;
-    if (start < 0 || start >= buf.length) return Buffer.alloc(0);
+    if (start < 0 || start >= buf.length) return EMPTY_BYTES;
     return buf.subarray(start, Math.min(buf.length, start + sectorSize));
   }
 
   const difat: number[] = [];
   for (let i = 0; i < 109; i += 1) {
-    const sec = buf.readUInt32LE(76 + i * 4);
+    const sec = readU32LE(buf, 76 + i * 4);
     if (sec !== FREESECT && sec !== ENDOFCHAIN) {
       difat.push(sec);
     }
@@ -292,27 +341,27 @@ function extractTextFromHwp5Ole(buf: Buffer): readonly string[] {
     if (block.length < sectorSize) break;
     const entriesPerSector = sectorSize / 4 - 1;
     for (let i = 0; i < entriesPerSector; i += 1) {
-      const sec = block.readUInt32LE(i * 4);
+      const sec = readU32LE(block, i * 4);
       if (sec !== FREESECT && sec !== ENDOFCHAIN) {
         difat.push(sec);
       }
     }
-    difatSec = block.readUInt32LE(entriesPerSector * 4);
+    difatSec = readU32LE(block, entriesPerSector * 4);
   }
 
   const fatEntriesPerSector = sectorSize / 4;
   const fat = new Uint32Array(difat.length * fatEntriesPerSector);
   fat.fill(FREESECT);
   for (let idx = 0; idx < difat.length; idx += 1) {
-    const block = readSectorSlice(difat[idx]);
+    const block = readSectorSlice(difat[idx]!);
     const count = Math.floor(block.length / 4);
     for (let j = 0; j < count; j += 1) {
-      fat[idx * fatEntriesPerSector + j] = block.readUInt32LE(j * 4);
+      fat[idx * fatEntriesPerSector + j] = readU32LE(block, j * 4);
     }
   }
 
-  function readNormalChain(startSec: number, byteLen?: number): Buffer {
-    const chunks: Buffer[] = [];
+  function readNormalChain(startSec: number, byteLen?: number): Uint8Array {
+    const chunks: Uint8Array[] = [];
     let cur = startSec;
     let total = 0;
     const maxSteps = fat.length + 1;
@@ -329,10 +378,9 @@ function extractTextFromHwp5Ole(buf: Buffer): readonly string[] {
       chunks.push(slice);
       total += slice.length;
       if (byteLen !== undefined && total >= byteLen) break;
-      cur = fat[cur];
+      cur = fat[cur]!;
     }
-    const combined = Buffer.concat(chunks);
-    return byteLen !== undefined ? combined.subarray(0, byteLen) : combined;
+    return concatBytes(chunks, byteLen);
   }
 
   const dirStream = readNormalChain(firstDirSector);
@@ -341,8 +389,8 @@ function extractTextFromHwp5Ole(buf: Buffer): readonly string[] {
 
   for (let id = 0; id < dirCount; id += 1) {
     const base = id * 128;
-    const nameByteLen = dirStream.readUInt16LE(base + 64);
-    const objectType = dirStream[base + 66];
+    const nameByteLen = readU16LE(dirStream, base + 64);
+    const objectType = dirStream[base + 66]!;
     if (objectType === 0 || nameByteLen < 2) {
       dirEntries.push({
         id,
@@ -357,14 +405,14 @@ function extractTextFromHwp5Ole(buf: Buffer): readonly string[] {
       continue;
     }
     const cleanByteLen = Math.min(64, Math.max(0, nameByteLen - 2));
-    const name = dirStream
-      .subarray(base, base + cleanByteLen)
-      .toString("utf16le");
-    const leftSibling = dirStream.readUInt32LE(base + 68);
-    const rightSibling = dirStream.readUInt32LE(base + 72);
-    const childId = dirStream.readUInt32LE(base + 76);
-    const startSector = dirStream.readUInt32LE(base + 116);
-    const streamSize = dirStream.readUInt32LE(base + 120);
+    const name = UTF16LE_DECODER.decode(
+      dirStream.subarray(base, base + cleanByteLen)
+    );
+    const leftSibling = readU32LE(dirStream, base + 68);
+    const rightSibling = readU32LE(dirStream, base + 72);
+    const childId = readU32LE(dirStream, base + 76);
+    const startSector = readU32LE(dirStream, base + 116);
+    const streamSize = readU32LE(dirStream, base + 120);
 
     dirEntries.push({
       id,
@@ -382,24 +430,24 @@ function extractTextFromHwp5Ole(buf: Buffer): readonly string[] {
   const rootMiniStream =
     rootEntry && rootEntry.startSector !== ENDOFCHAIN
       ? readNormalChain(rootEntry.startSector, rootEntry.streamSize)
-      : Buffer.alloc(0);
+      : EMPTY_BYTES;
 
   const miniFatRaw =
     firstMiniFatSector !== ENDOFCHAIN &&
     firstMiniFatSector !== FREESECT &&
     numMiniFatSectors > 0
       ? readNormalChain(firstMiniFatSector)
-      : Buffer.alloc(0);
+      : EMPTY_BYTES;
   const miniFatCount = Math.floor(miniFatRaw.length / 4);
   const miniFat = new Uint32Array(miniFatCount);
   for (let i = 0; i < miniFatCount; i += 1) {
-    miniFat[i] = miniFatRaw.readUInt32LE(i * 4);
+    miniFat[i] = readU32LE(miniFatRaw, i * 4);
   }
 
-  function readEntryStream(entry: OleDirectoryEntry): Buffer {
-    if (entry.streamSize <= 0) return Buffer.alloc(0);
+  function readEntryStream(entry: OleDirectoryEntry): Uint8Array {
+    if (entry.streamSize <= 0) return EMPTY_BYTES;
     if (entry.streamSize < miniStreamCutoff && rootMiniStream.length > 0) {
-      const chunks: Buffer[] = [];
+      const chunks: Uint8Array[] = [];
       let cur = entry.startSector;
       let total = 0;
       let steps = 0;
@@ -419,9 +467,9 @@ function extractTextFromHwp5Ole(buf: Buffer): readonly string[] {
         chunks.push(slice);
         total += slice.length;
         if (total >= entry.streamSize) break;
-        cur = miniFat[cur];
+        cur = miniFat[cur]!;
       }
-      return Buffer.concat(chunks).subarray(0, entry.streamSize);
+      return concatBytes(chunks, entry.streamSize);
     }
     return readNormalChain(entry.startSector, entry.streamSize);
   }
@@ -462,7 +510,7 @@ function extractTextFromHwp5Ole(buf: Buffer): readonly string[] {
   if (fileHeaderEntry) {
     const hdr = readEntryStream(fileHeaderEntry);
     if (hdr.length >= 40) {
-      const flags = hdr.readUInt32LE(36);
+      const flags = readU32LE(hdr, 36);
       isCompressed = (flags & 0x01) !== 0;
       const isEncrypted = (flags & 0x02) !== 0;
       if (isEncrypted) {
@@ -483,17 +531,17 @@ function extractTextFromHwp5Ole(buf: Buffer): readonly string[] {
   for (const secEntry of sectionEntries) {
     const rawStream = readEntryStream(secEntry);
     if (rawStream.length === 0) continue;
-    const unpacked = isCompressed ? inflateRawSync(rawStream) : rawStream;
+    const unpacked = isCompressed ? inflateRawBytes(rawStream) : rawStream;
 
     let offset = 0;
     while (offset + 4 <= unpacked.length) {
-      const recHeader = unpacked.readUInt32LE(offset);
+      const recHeader = readU32LE(unpacked, offset);
       offset += 4;
       const tagId = recHeader & 0x3ff;
       let recSize = (recHeader >>> 20) & 0xfff;
       if (recSize === 0xfff) {
         if (offset + 4 > unpacked.length) break;
-        recSize = unpacked.readUInt32LE(offset);
+        recSize = readU32LE(unpacked, offset);
         offset += 4;
       }
       if (offset + recSize > unpacked.length) break;
@@ -521,8 +569,7 @@ function extractTextFromHwp5Ole(buf: Buffer): readonly string[] {
     pathMap.get("PrvText") ?? dirEntries.find((e) => e.name === "PrvText");
   if (prvEntry) {
     const prvBuf = readEntryStream(prvEntry);
-    const prvLines = prvBuf
-      .toString("utf16le")
+    const prvLines = UTF16LE_DECODER.decode(prvBuf)
       .replace(/<[^>]+>/g, " ")
       .split(/\r?\n/)
       .map(cleanExtractedLine)
@@ -537,8 +584,8 @@ function extractTextFromHwp5Ole(buf: Buffer): readonly string[] {
   );
 }
 
-function decodePlainTextBuffer(buf: Buffer): readonly string[] {
-  let text = buf.toString("utf8");
+function decodePlainTextBuffer(buf: Uint8Array): readonly string[] {
+  let text = UTF8_DECODER.decode(buf);
   if (text.includes("\ufffd")) {
     try {
       text = new TextDecoder("euc-kr").decode(buf);
@@ -1828,7 +1875,7 @@ export function extractBulletinDraftFromLines(
 }
 
 export function parseBulletinFileBuffer(
-  buf: Buffer,
+  buf: Uint8Array,
   fileName: string
 ): ParsedBulletinDraft {
   const ext = fileName.toLowerCase().match(/\.[^.]+$/)?.[0] ?? "";
@@ -1855,3 +1902,5 @@ export function parseBulletinFileBuffer(
     "자동 내용 추출은 한글 문서(.hwp, .hwpx), 워드(.docx), 텍스트(.txt) 파일을 지원합니다."
   );
 }
+
+export const parseBulletinFileBytes = parseBulletinFileBuffer;

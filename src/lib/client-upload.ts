@@ -1,6 +1,13 @@
 "use client";
 
 import { readJsonResponseSafe } from "@/lib/media-utils";
+import {
+  CHUNK_PART_BYTES,
+  CHUNKABLE_DOCUMENT_EXTENSIONS,
+  formatFileSize,
+  MAX_CHUNKED_DOCUMENT_BYTES,
+  MAX_SINGLE_CLOUD_OBJECT_BYTES,
+} from "@/lib/upload-validation";
 
 export type UploadBucket =
   | "bulletins"
@@ -160,11 +167,160 @@ async function prepareUploadFile(file: File): Promise<File> {
   return normalizedFile;
 }
 
+async function uploadLocalFallback(
+  file: File,
+  bucket: UploadBucket
+): Promise<UploadedAssetInfo> {
+  const formData = new FormData();
+  formData.set("file", file);
+  formData.set("bucket", bucket);
+
+  const localRes = await fetch("/api/upload", {
+    method: "POST",
+    body: formData,
+  });
+  const localData = await readJsonResponseSafe<
+    UploadedAssetInfo & { readonly error?: string }
+  >(localRes, `${file.name} 업로드에 실패했습니다.`);
+
+  if (!localRes.ok || localData.error || !localData.url) {
+    throw new Error(localData.error ?? `${file.name} 업로드에 실패했습니다.`);
+  }
+
+  return {
+    url: localData.url,
+    fileName: localData.fileName,
+    sizeLabel: localData.sizeLabel,
+  };
+}
+
+async function uploadChunkedLargeDocument(
+  file: File,
+  bucket: UploadBucket,
+  ext: string
+): Promise<UploadedAssetInfo> {
+  const totalParts = Math.ceil(file.size / CHUNK_PART_BYTES);
+  const randomSuffix = Math.random().toString(36).slice(2, 10);
+  const uploadSessionId = `${Date.now()}-${randomSuffix}`;
+  const storedParts: string[] = [];
+
+  for (let partIndex = 0; partIndex < totalParts; partIndex += 1) {
+    const start = partIndex * CHUNK_PART_BYTES;
+    const end = Math.min(file.size, start + CHUNK_PART_BYTES);
+    const sliceBlob = file.slice(start, end);
+
+    const presignRes = await fetch("/api/upload/presign", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "sign",
+        fileName: file.name,
+        fileSize: sliceBlob.size,
+        contentType: "application/octet-stream",
+        bucket,
+        isChunkPart: true,
+        partIndex,
+        totalParts,
+        totalFileSize: file.size,
+        uploadSessionId,
+      }),
+    });
+
+    const presignData = await readJsonResponseSafe<PresignResponse>(
+      presignRes,
+      `${file.name} 대용량 업로드 준비에 실패했습니다.`
+    );
+
+    if (!presignRes.ok || presignData.error) {
+      throw new Error(
+        presignData.error ?? `${file.name} 대용량 업로드 준비에 실패했습니다.`
+      );
+    }
+
+    if (presignData.mode === "local") {
+      return uploadLocalFallback(file, bucket);
+    }
+
+    if (
+      presignData.mode !== "signed" ||
+      !presignData.signedPutUrl ||
+      !presignData.storedName ||
+      !presignData.bucket ||
+      !presignData.ext
+    ) {
+      throw new Error(`${file.name} 대용량 업로드 서명 정보가 올바르지 않습니다.`);
+    }
+
+    const putRes = await fetch(presignData.signedPutUrl, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/octet-stream",
+      },
+      body: sliceBlob,
+    });
+
+    if (!putRes.ok) {
+      throw new Error(
+        `${file.name} 대용량 전송(${partIndex + 1}/${totalParts})에 실패했습니다 (HTTP ${putRes.status}).`
+      );
+    }
+
+    const verifyRes = await fetch("/api/upload/presign", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "verify",
+        bucket: presignData.bucket,
+        storedName: presignData.storedName,
+        ext,
+        isChunkPart: true,
+        partIndex,
+      }),
+    });
+    const verifyData = await readJsonResponseSafe<{
+      readonly ok?: boolean;
+      readonly error?: string;
+    }>(verifyRes, `${file.name} 분할 검증에 실패했습니다.`);
+
+    if (!verifyRes.ok || verifyData.error) {
+      throw new Error(
+        verifyData.error ?? `${file.name} 파일 형식 검증에 실패했습니다.`
+      );
+    }
+
+    storedParts.push(presignData.storedName);
+  }
+
+  const chunkedUrl = `/api/upload/chunked?bucket=${encodeURIComponent(
+    bucket
+  )}&parts=${storedParts.map(encodeURIComponent).join(",")}&name=${encodeURIComponent(
+    file.name
+  )}`;
+
+  return {
+    url: chunkedUrl,
+    fileName: file.name,
+    sizeLabel: formatFileSize(file.size),
+  };
+}
+
 export async function uploadAssetClient(
   rawFile: File,
   bucket: UploadBucket
 ): Promise<UploadedAssetInfo> {
   const file = await prepareUploadFile(rawFile);
+  const ext = getLowerExtension(file.name);
+
+  // Automatic 45 MB multi-part cloud upload for oversized image-embedded documents (48 MB .. 200 MB)
+  if (file.size > MAX_SINGLE_CLOUD_OBJECT_BYTES) {
+    if (!CHUNKABLE_DOCUMENT_EXTENSIONS.has(ext)) {
+      throw new Error("미디어 파일 크기는 최대 50MB까지 허용됩니다.");
+    }
+    if (file.size > MAX_CHUNKED_DOCUMENT_BYTES) {
+      throw new Error("문서 파일 크기는 최대 200MB까지 허용됩니다.");
+    }
+    return uploadChunkedLargeDocument(file, bucket, ext);
+  }
 
   const presignRes = await fetch("/api/upload/presign", {
     method: "POST",
@@ -189,7 +345,7 @@ export async function uploadAssetClient(
     );
   }
 
-  // Cloud Direct Signed Upload (bypasses Vercel 4.5 MB serverless payload ceiling; supports up to 50 MB)
+  // Cloud Direct Signed Upload (bypasses Vercel 4.5 MB serverless payload ceiling; supports up to 48 MB single object)
   if (
     presignData.mode === "signed" &&
     presignData.signedPutUrl &&
@@ -240,26 +396,5 @@ export async function uploadAssetClient(
     };
   }
 
-  // Local Dev Fallback (stores in public/uploads/{bucket})
-  const formData = new FormData();
-  formData.set("file", file);
-  formData.set("bucket", bucket);
-
-  const localRes = await fetch("/api/upload", {
-    method: "POST",
-    body: formData,
-  });
-  const localData = await readJsonResponseSafe<
-    UploadedAssetInfo & { readonly error?: string }
-  >(localRes, `${file.name} 업로드에 실패했습니다.`);
-
-  if (!localRes.ok || localData.error || !localData.url) {
-    throw new Error(localData.error ?? `${file.name} 업로드에 실패했습니다.`);
-  }
-
-  return {
-    url: localData.url,
-    fileName: localData.fileName,
-    sizeLabel: localData.sizeLabel,
-  };
+  return uploadLocalFallback(file, bucket);
 }

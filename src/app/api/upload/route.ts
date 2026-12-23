@@ -8,9 +8,11 @@ import { checkRateLimit, getClientIp } from "@/lib/security";
 import {
   ALLOWED_BUCKETS,
   ALLOWED_EXTENSIONS,
+  CHUNKABLE_DOCUMENT_EXTENSIONS,
   formatFileSize,
   GALLERY_MEDIA_EXTENSIONS,
   hasValidMagicBytes,
+  MAX_CHUNKED_DOCUMENT_BYTES,
   MAX_FILE_BYTES,
   resolveMimeType,
   sanitizeBaseName,
@@ -60,15 +62,20 @@ export async function POST(request: Request) {
       );
     }
 
-    if (rawFile.size > MAX_FILE_BYTES) {
+    const parsedPath = path.parse(path.basename(rawFile.name));
+    const ext = parsedPath.ext.toLowerCase();
+    const maxAllowedBytes = CHUNKABLE_DOCUMENT_EXTENSIONS.has(ext)
+      ? MAX_CHUNKED_DOCUMENT_BYTES
+      : MAX_FILE_BYTES;
+
+    if (rawFile.size > maxAllowedBytes) {
       return NextResponse.json(
-        { error: "파일 크기는 최대 50MB까지 허용됩니다." },
+        {
+          error: `파일 크기는 최대 ${CHUNKABLE_DOCUMENT_EXTENSIONS.has(ext) ? "200MB" : "50MB"}까지 허용됩니다.`,
+        },
         { status: 400 }
       );
     }
-
-    const parsedPath = path.parse(path.basename(rawFile.name));
-    const ext = parsedPath.ext.toLowerCase();
 
     if (role === "photo_admin") {
       if (rawBucket !== "gallery") {

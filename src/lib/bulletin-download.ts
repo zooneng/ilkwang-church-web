@@ -11,8 +11,19 @@ import type { BulletinItem } from "@/types/site-content";
 
 function inferExtensionFromUrlOrName(url: string, fallbackExt: string): string {
   try {
-    const pathname = new URL(url, "https://ilkwang.org").pathname;
-    const m = /(\.[a-zA-Z0-9]{2,5})$/.exec(pathname);
+    const parsed = new URL(url, "https://ilkwang.org");
+    const nameParam = parsed.searchParams.get("name");
+    if (nameParam) {
+      const nm = /(\.[a-zA-Z0-9]{2,5})$/.exec(nameParam.trim());
+      if (nm) return nm[1]!.toLowerCase();
+    }
+    const partsParam = parsed.searchParams.get("parts");
+    if (partsParam) {
+      const firstPart = partsParam.split(",")[0]?.trim() ?? "";
+      const pm = /(\.[a-zA-Z0-9]{2,5})$/.exec(firstPart);
+      if (pm) return pm[1]!.toLowerCase();
+    }
+    const m = /(\.[a-zA-Z0-9]{2,5})$/.exec(parsed.pathname);
     if (m) return m[1]!.toLowerCase();
   } catch {
     // Ignore malformed URL and fall back

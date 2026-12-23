@@ -48,6 +48,18 @@ export function isCloudStoreEnabled(): boolean {
   return getSupabaseConfig() !== null;
 }
 
+export function resolvePublicCloudObjectUrl(params: {
+  readonly bucketFolder: string;
+  readonly storedName: string;
+}): string | null {
+  const cfg = getSupabaseConfig();
+  if (!cfg) {
+    return null;
+  }
+  const encodedName = encodeURIComponent(params.storedName);
+  return `${cfg.url}/storage/v1/object/public/${UPLOAD_BUCKET_NAME}/${params.bucketFolder}/${encodedName}`;
+}
+
 async function resolveSupabaseAuthHeaders(
   cfg: SupabaseConfig
 ): Promise<{ readonly apikey: string; readonly Authorization: string }> {

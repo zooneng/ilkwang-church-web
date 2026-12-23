@@ -13,7 +13,10 @@ import {
   highlightTextWithMatches,
   inspectBulletinDraft,
 } from "@/lib/bulletin-typo-checker";
-import type { ParsedBulletinDraft } from "@/lib/hwp-parser";
+import {
+  parseBulletinFileBytes,
+  type ParsedBulletinDraft,
+} from "@/lib/hwp-parser";
 import {
   composeBulletinFullContent,
   createClientSafeId,
@@ -29,7 +32,6 @@ import {
   parseStructuredChurchNewsItems,
   splitBulletinNewsAndSchedule,
 } from "@/lib/format-utils";
-import { readJsonResponseSafe } from "@/lib/media-utils";
 import type { BulletinItem, SiteContent } from "@/types/site-content";
 
 interface AdminBulletinStudioProps {
@@ -363,20 +365,11 @@ export function AdminBulletinStudio({
         `"${file.name}" 파일은 지원하지 않는 형식입니다. 한글(.hwp, .hwpx), 워드(.docx), 텍스트(.txt) 파일을 선택해 주세요.`
       );
     }
-    const formData = new FormData();
-    formData.append("file", file);
-    const response = await fetch("/api/parse-bulletin", {
-      method: "POST",
-      body: formData,
-    });
-    const data = await readJsonResponseSafe<{
-      readonly parsed?: ParsedBulletinDraft;
-      readonly error?: string;
-    }>(response, `"${file.name}" 파일 분석에 실패했습니다.`);
-    if (!response.ok || !data.parsed) {
-      throw new Error(data.error ?? `"${file.name}" 파일 분석에 실패했습니다.`);
+    if (file.size <= 0) {
+      throw new Error(`"${file.name}" 파일이 비어 있습니다.`);
     }
-    return data.parsed;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    return parseBulletinFileBytes(bytes, file.name);
   }
 
   async function handleBulkUploadAndRegister(files: FileList) {
@@ -553,10 +546,11 @@ export function AdminBulletinStudio({
         "bulletins",
         pendingSourceFile.name
       );
-      if (uploaded) {
-        uploadedFileUrl = uploaded.url;
-        uploadedFileName = uploaded.fileName;
+      if (!uploaded) {
+        return;
       }
+      uploadedFileUrl = uploaded.url;
+      uploadedFileName = uploaded.fileName;
     }
 
     const worshipOrder = newWorshipOrderText

@@ -6,7 +6,7 @@ import { parseBulletinFileBuffer } from "@/lib/hwp-parser";
 export const dynamic = "force-dynamic";
 
 const SUPPORTED_PARSE_EXTS = new Set([".hwp", ".hwpx", ".docx", ".txt"]);
-const MAX_PARSE_BYTES = 25 * 1024 * 1024;
+const MAX_PARSE_BYTES = 200 * 1024 * 1024;
 
 export async function POST(request: Request) {
   const denied = requireSiteAdminRequest(request);
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
 
     if (rawFile.size <= 0 || rawFile.size > MAX_PARSE_BYTES) {
       return NextResponse.json(
-        { error: "파일 크기가 비어 있거나 25MB를 초과합니다." },
+        { error: "파일 크기가 비어 있거나 200MB를 초과합니다." },
         { status: 400 }
       );
     }
@@ -39,11 +39,12 @@ export async function POST(request: Request) {
       );
     }
 
-    const buffer = Buffer.from(await rawFile.arrayBuffer());
-    const parsed = parseBulletinFileBuffer(buffer, rawFile.name);
+    const bytes = new Uint8Array(await rawFile.arrayBuffer());
+    const parsed = parseBulletinFileBuffer(bytes, rawFile.name);
 
     return NextResponse.json({ parsed });
   } catch (error: unknown) {
+    console.error("[parse-bulletin] Failed to parse uploaded bulletin:", error);
     const message =
       error instanceof Error
         ? error.message
