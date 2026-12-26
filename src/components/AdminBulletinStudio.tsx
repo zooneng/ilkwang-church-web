@@ -238,6 +238,12 @@ export function AdminBulletinStudio({
     `${draft.pastorProfile.name} 담임목사`
   );
   const [newWorshipOrderText, setNewWorshipOrderText] = useState("");
+  const [newAfternoonTime, setNewAfternoonTime] = useState("");
+  const [newAfternoonSermonTitle, setNewAfternoonSermonTitle] = useState("");
+  const [newAfternoonScripture, setNewAfternoonScripture] = useState("");
+  const [newAfternoonPreacher, setNewAfternoonPreacher] = useState("");
+  const [newAfternoonWorshipOrderText, setNewAfternoonWorshipOrderText] =
+    useState("");
   const [newChurchNews, setNewChurchNews] = useState("");
   const [newScheduleTitle, setNewScheduleTitle] = useState(() =>
     formatDefaultBulletinScheduleTitle(getKstDateString())
@@ -263,6 +269,11 @@ export function AdminBulletinStudio({
       scripture: newScripture,
       preacher: newPreacher,
       worshipOrderText: newWorshipOrderText,
+      afternoonTime: newAfternoonTime,
+      afternoonSermonTitle: newAfternoonSermonTitle,
+      afternoonScripture: newAfternoonScripture,
+      afternoonPreacher: newAfternoonPreacher,
+      afternoonWorshipOrderText: newAfternoonWorshipOrderText,
       churchNews: newChurchNews,
       scheduleTitle: newScheduleTitle,
       churchSchedule: newChurchSchedule,
@@ -275,6 +286,11 @@ export function AdminBulletinStudio({
       newScripture,
       newPreacher,
       newWorshipOrderText,
+      newAfternoonTime,
+      newAfternoonSermonTitle,
+      newAfternoonScripture,
+      newAfternoonPreacher,
+      newAfternoonWorshipOrderText,
       newChurchNews,
       newScheduleTitle,
       newChurchSchedule,
@@ -302,6 +318,11 @@ export function AdminBulletinStudio({
     setNewScripture(next.scripture);
     setNewPreacher(next.preacher);
     setNewWorshipOrderText(next.worshipOrderText);
+    setNewAfternoonTime(next.afternoonTime ?? "");
+    setNewAfternoonSermonTitle(next.afternoonSermonTitle ?? "");
+    setNewAfternoonScripture(next.afternoonScripture ?? "");
+    setNewAfternoonPreacher(next.afternoonPreacher ?? "");
+    setNewAfternoonWorshipOrderText(next.afternoonWorshipOrderText ?? "");
     setNewChurchNews(next.churchNews);
     setNewScheduleTitle(next.scheduleTitle);
     setNewChurchSchedule(next.churchSchedule);
@@ -331,6 +352,13 @@ export function AdminBulletinStudio({
         b.scripture.toLowerCase().includes(q) ||
         (b.preacher ?? "").toLowerCase().includes(q) ||
         (b.worshipOrder ?? []).some((step) => step.toLowerCase().includes(q)) ||
+        (b.afternoonTime ?? "").toLowerCase().includes(q) ||
+        (b.afternoonSermonTitle ?? "").toLowerCase().includes(q) ||
+        (b.afternoonScripture ?? "").toLowerCase().includes(q) ||
+        (b.afternoonPreacher ?? "").toLowerCase().includes(q) ||
+        (b.afternoonWorshipOrder ?? []).some((step) =>
+          step.toLowerCase().includes(q)
+        ) ||
         (b.celebrations ?? []).some((item) => item.toLowerCase().includes(q)) ||
         (b.churchNews ?? "").toLowerCase().includes(q) ||
         (b.churchSchedule ?? "").toLowerCase().includes(q) ||
@@ -438,6 +466,14 @@ export function AdminBulletinStudio({
             preacher: parsed.preacher || `${draft.pastorProfile.name} 담임목사`,
             worshipOrder:
               parsed.worshipOrder.length > 0 ? parsed.worshipOrder : undefined,
+            afternoonTime: parsed.afternoonTime ?? undefined,
+            afternoonSermonTitle: parsed.afternoonSermonTitle ?? undefined,
+            afternoonScripture: parsed.afternoonScripture ?? undefined,
+            afternoonPreacher: parsed.afternoonPreacher ?? undefined,
+            afternoonWorshipOrder:
+              parsed.afternoonWorshipOrder.length > 0
+                ? parsed.afternoonWorshipOrder
+                : undefined,
             celebrations: celebrations.length > 0 ? celebrations : undefined,
             churchNews: split.churchNews || undefined,
             scheduleTitle: split.churchSchedule
@@ -510,6 +546,15 @@ export function AdminBulletinStudio({
       setNewWorshipOrderText(
         parsed.worshipOrder.length > 0 ? parsed.worshipOrder.join("\n") : ""
       );
+      setNewAfternoonTime(parsed.afternoonTime ?? "");
+      setNewAfternoonSermonTitle(parsed.afternoonSermonTitle ?? "");
+      setNewAfternoonScripture(parsed.afternoonScripture ?? "");
+      setNewAfternoonPreacher(parsed.afternoonPreacher ?? "");
+      setNewAfternoonWorshipOrderText(
+        parsed.afternoonWorshipOrder.length > 0
+          ? parsed.afternoonWorshipOrder.join("\n")
+          : ""
+      );
       const split = splitBulletinNewsAndSchedule(
         parsed.fullContent,
         resolvedDate
@@ -558,6 +603,11 @@ export function AdminBulletinStudio({
       .map((l) => l.trim())
       .filter(Boolean);
 
+    const afternoonWorshipOrder = newAfternoonWorshipOrderText
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
+
     const celebrations = newCelebrationsText
       .split("\n")
       .map((l) => normalizeCelebrationLine(l, newDate))
@@ -585,6 +635,12 @@ export function AdminBulletinStudio({
       scripture: newScripture.trim() || "강단 본문",
       preacher: newPreacher.trim() || `${draft.pastorProfile.name} 담임목사`,
       worshipOrder: worshipOrder.length > 0 ? worshipOrder : undefined,
+      afternoonTime: newAfternoonTime.trim() || undefined,
+      afternoonSermonTitle: newAfternoonSermonTitle.trim() || undefined,
+      afternoonScripture: newAfternoonScripture.trim() || undefined,
+      afternoonPreacher: newAfternoonPreacher.trim() || undefined,
+      afternoonWorshipOrder:
+        afternoonWorshipOrder.length > 0 ? afternoonWorshipOrder : undefined,
       celebrations: celebrations.length > 0 ? celebrations : undefined,
       churchNews: trimmedNews || undefined,
       scheduleTitle: trimmedSchedule ? resolvedScheduleTitle : undefined,
@@ -608,6 +664,11 @@ export function AdminBulletinStudio({
     setNewSermonTitle("");
     setNewScripture("");
     setNewWorshipOrderText("");
+    setNewAfternoonTime("");
+    setNewAfternoonSermonTitle("");
+    setNewAfternoonScripture("");
+    setNewAfternoonPreacher("");
+    setNewAfternoonWorshipOrderText("");
     setNewChurchNews("");
     setNewScheduleTitle(formatDefaultBulletinScheduleTitle(newDate));
     setNewChurchSchedule("");
@@ -667,6 +728,17 @@ export function AdminBulletinStudio({
               parsed.worshipOrder.length > 0
                 ? parsed.worshipOrder
                 : b.worshipOrder,
+            afternoonTime: parsed.afternoonTime ?? b.afternoonTime,
+            afternoonSermonTitle:
+              parsed.afternoonSermonTitle ?? undefined,
+            afternoonScripture:
+              parsed.afternoonScripture ?? undefined,
+            afternoonPreacher:
+              parsed.afternoonPreacher ?? b.afternoonPreacher,
+            afternoonWorshipOrder:
+              parsed.afternoonWorshipOrder.length > 0
+                ? parsed.afternoonWorshipOrder
+                : b.afternoonWorshipOrder,
             celebrations:
               parsed.celebrations.length > 0
                 ? parsed.celebrations
@@ -789,6 +861,17 @@ export function AdminBulletinStudio({
                 next.worshipOrderText.length > 0
                   ? next.worshipOrderText.split("\n")
                   : undefined,
+              afternoonTime: (next.afternoonTime ?? "").trim() || undefined,
+              afternoonSermonTitle:
+                (next.afternoonSermonTitle ?? "").trim() || undefined,
+              afternoonScripture:
+                (next.afternoonScripture ?? "").trim() || undefined,
+              afternoonPreacher:
+                (next.afternoonPreacher ?? "").trim() || undefined,
+              afternoonWorshipOrder:
+                (next.afternoonWorshipOrderText ?? "").trim().length > 0
+                  ? (next.afternoonWorshipOrderText ?? "").split("\n")
+                  : undefined,
               churchNews: next.churchNews || undefined,
               scheduleTitle: next.churchSchedule
                 ? next.scheduleTitle
@@ -809,6 +892,16 @@ export function AdminBulletinStudio({
     .split("\n")
     .map((l) => l.trim())
     .filter(Boolean);
+  const previewAfternoonLines = newAfternoonWorshipOrderText
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const hasPreviewAfternoon = Boolean(
+    previewAfternoonLines.length > 0 ||
+      newAfternoonSermonTitle.trim() ||
+      newAfternoonScripture.trim() ||
+      newAfternoonPreacher.trim()
+  );
   const previewNewsLines = newChurchNews
     .split("\n")
     .map((l) => l.trim())
@@ -1067,19 +1160,81 @@ export function AdminBulletinStudio({
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-            <div className="rounded-xl border border-gray-200 bg-white p-4 space-y-2">
-              <label className="block text-sm font-extrabold text-[#1a2744]">
-                예배 순서 (틀린 글자가 있으면 바로 고치세요)
-              </label>
-              <textarea
-                rows={13}
-                lang="ko"
-                spellCheck={true}
-                value={newWorshipOrderText}
-                onChange={(e) => setNewWorshipOrderText(e.target.value)}
-                placeholder="한 줄에 한 순서씩 입력"
-                className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2.5 text-sm sm:text-base leading-relaxed"
-              />
+            <div className="space-y-3">
+              <div className="rounded-xl border border-gray-200 bg-white p-4 space-y-2">
+                <label className="block text-sm font-extrabold text-[#1a2744]">
+                  주일 대예배 순서 (틀린 글자가 있으면 바로 고치세요)
+                </label>
+                <textarea
+                  rows={11}
+                  lang="ko"
+                  spellCheck={true}
+                  value={newWorshipOrderText}
+                  onChange={(e) => setNewWorshipOrderText(e.target.value)}
+                  placeholder="한 줄에 한 순서씩 입력"
+                  className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2.5 text-sm sm:text-base leading-relaxed"
+                />
+              </div>
+
+              <div className="rounded-xl border border-[#1a2744]/25 bg-white p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-sm font-extrabold text-[#1a2744]">
+                    주일 오후 예배
+                  </label>
+                  <input
+                    type="text"
+                    lang="ko"
+                    spellCheck={true}
+                    aria-label="오후 예배 시간"
+                    value={newAfternoonTime}
+                    onChange={(e) => setNewAfternoonTime(e.target.value)}
+                    placeholder="시간 (예: 오후 1시 30분)"
+                    className="w-44 rounded-lg border border-gray-200 bg-gray-50 px-3 py-1.5 text-xs sm:text-sm font-bold text-[#1a2744] focus:bg-white focus:border-[#2E7D32] focus:outline-none"
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    lang="ko"
+                    spellCheck={true}
+                    value={newAfternoonSermonTitle}
+                    onChange={(e) =>
+                      setNewAfternoonSermonTitle(e.target.value)
+                    }
+                    placeholder="오후 말씀 제목 (선택)"
+                    className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs sm:text-sm font-bold"
+                  />
+                  <input
+                    type="text"
+                    lang="ko"
+                    spellCheck={true}
+                    value={newAfternoonScripture}
+                    onChange={(e) => setNewAfternoonScripture(e.target.value)}
+                    placeholder="오후 성경 본문 (선택)"
+                    className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs sm:text-sm"
+                  />
+                  <input
+                    type="text"
+                    lang="ko"
+                    spellCheck={true}
+                    value={newAfternoonPreacher}
+                    onChange={(e) => setNewAfternoonPreacher(e.target.value)}
+                    placeholder="오후 설교자"
+                    className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs sm:text-sm"
+                  />
+                </div>
+                <textarea
+                  rows={5}
+                  lang="ko"
+                  spellCheck={true}
+                  value={newAfternoonWorshipOrderText}
+                  onChange={(e) =>
+                    setNewAfternoonWorshipOrderText(e.target.value)
+                  }
+                  placeholder={"설교 — 신점일 담임목사\n찬송\n기도\n성경 — 여호수아 11:1-9\n말씀 — “말 뒷발의 힘줄을 끊고”"}
+                  className="w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm sm:text-base leading-relaxed"
+                />
+              </div>
             </div>
 
             <div className="space-y-3">
@@ -1179,55 +1334,165 @@ export function AdminBulletinStudio({
                 </span>
               </div>
 
-              <div className="rounded-xl bg-[#F8FAF8] border border-[#2E7D32]/20 p-4 space-y-1">
-                <p className="text-xs font-extrabold text-[#2E7D32]">
-                  주일 강단 말씀
-                </p>
-                <p className="text-lg sm:text-xl font-black text-[#1a2744] break-keep">
-                  &ldquo;
-                  <HighlightedText
-                    text={newSermonTitle || "(설교 제목 미입력)"}
-                    terms={composerHighlightTerms}
-                  />
-                  &rdquo;
-                </p>
-                <p className="text-sm sm:text-base text-gray-700 font-semibold">
-                  성경 본문:{" "}
-                  <HighlightedText
-                    text={newScripture || "(성경 본문 미입력)"}
-                    terms={composerHighlightTerms}
-                  />{" "}
-                  / 설교:{" "}
-                  <HighlightedText
-                    text={newPreacher || "(설교자 미입력)"}
-                    terms={composerHighlightTerms}
-                  />
-                </p>
+              <div
+                className={`grid grid-cols-1 ${
+                  newAfternoonSermonTitle.trim() || newAfternoonScripture.trim()
+                    ? "md:grid-cols-2"
+                    : ""
+                } gap-3`}
+              >
+                <div className="rounded-xl bg-[#F8FAF8] border border-[#2E7D32]/20 p-4 space-y-1">
+                  <p className="text-xs font-extrabold text-[#2E7D32]">
+                    주일 대예배 말씀
+                  </p>
+                  <p className="text-lg sm:text-xl font-black text-[#1a2744] break-keep">
+                    &ldquo;
+                    <HighlightedText
+                      text={newSermonTitle || "(설교 제목 미입력)"}
+                      terms={composerHighlightTerms}
+                    />
+                    &rdquo;
+                  </p>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm sm:text-base text-gray-700 font-semibold">
+                    <span>
+                      성경 본문:{" "}
+                      <HighlightedText
+                        text={newScripture || "(성경 본문 미입력)"}
+                        terms={composerHighlightTerms}
+                      />
+                    </span>
+                    <span>
+                      설교:{" "}
+                      <HighlightedText
+                        text={newPreacher || "(설교자 미입력)"}
+                        terms={composerHighlightTerms}
+                      />
+                    </span>
+                  </div>
+                </div>
+
+                {(newAfternoonSermonTitle.trim() ||
+                  newAfternoonScripture.trim()) && (
+                  <div className="rounded-xl bg-[#F4F6FA] border border-[#1a2744]/20 p-4 space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-extrabold text-[#1a2744]">
+                        주일 오후 예배 말씀
+                      </p>
+                      {newAfternoonTime.trim() && (
+                        <span className="px-2 py-0.5 rounded-full bg-[#1a2744]/10 text-[#1a2744] text-xs font-bold">
+                          <HighlightedText
+                            text={newAfternoonTime}
+                            terms={composerHighlightTerms}
+                          />
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-lg sm:text-xl font-black text-[#1a2744] break-keep">
+                      {newAfternoonSermonTitle.trim() ? (
+                        <>
+                          &ldquo;
+                          <HighlightedText
+                            text={newAfternoonSermonTitle}
+                            terms={composerHighlightTerms}
+                          />
+                          &rdquo;
+                        </>
+                      ) : (
+                        "주일 오후 예배"
+                      )}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm sm:text-base text-gray-700 font-semibold">
+                      {newAfternoonScripture.trim() && (
+                        <span>
+                          성경 본문:{" "}
+                          <HighlightedText
+                            text={newAfternoonScripture}
+                            terms={composerHighlightTerms}
+                          />
+                        </span>
+                      )}
+                      {newAfternoonPreacher.trim() && (
+                        <span>
+                          설교:{" "}
+                          <HighlightedText
+                            text={newAfternoonPreacher}
+                            terms={composerHighlightTerms}
+                          />
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-sm sm:text-base leading-relaxed">
-                <div className="rounded-xl border border-gray-200 p-4 space-y-2">
-                  <p className="font-black text-[#1a2744] border-b border-gray-100 pb-1.5">
-                    예배 순서
-                  </p>
-                  {previewWorshipLines.length === 0 ? (
-                    <p className="text-gray-400 text-sm">입력된 예배 순서 없음</p>
-                  ) : (
-                    <ol className="space-y-1.5 text-gray-800">
-                      {previewWorshipLines.map((line, i) => (
-                        <li key={i} className="flex gap-2">
-                          <span className="font-bold text-[#2E7D32] shrink-0">
-                            {i + 1}.
-                          </span>
-                          <span className="break-keep">
+                <div className="space-y-3">
+                  <div className="rounded-xl border border-gray-200 p-4 space-y-2">
+                    <p className="font-black text-[#1a2744] border-b border-gray-100 pb-1.5">
+                      {hasPreviewAfternoon ? "주일 대예배 순서" : "예배 순서"}
+                    </p>
+                    {previewWorshipLines.length === 0 ? (
+                      <p className="text-gray-400 text-sm">
+                        입력된 예배 순서 없음
+                      </p>
+                    ) : (
+                      <ol className="space-y-1.5 text-gray-800">
+                        {previewWorshipLines.map((line, i) => (
+                          <li key={i} className="flex gap-2">
+                            <span className="font-bold text-[#2E7D32] shrink-0">
+                              {i + 1}.
+                            </span>
+                            <span className="break-keep">
+                              <HighlightedText
+                                text={line}
+                                terms={composerHighlightTerms}
+                              />
+                            </span>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                  </div>
+
+                  {hasPreviewAfternoon && (
+                    <div className="rounded-xl border border-[#1a2744]/20 bg-[#FAFBFD] p-4 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1a2744]/10 pb-1.5">
+                        <p className="font-black text-[#1a2744]">
+                          주일 오후 예배
+                        </p>
+                        {newAfternoonTime.trim() && (
+                          <span className="px-2 py-0.5 rounded-full bg-[#1a2744] text-white text-xs font-bold">
                             <HighlightedText
-                              text={line}
+                              text={newAfternoonTime}
                               terms={composerHighlightTerms}
                             />
                           </span>
-                        </li>
-                      ))}
-                    </ol>
+                        )}
+                      </div>
+                      {previewAfternoonLines.length > 0 ? (
+                        <ol className="space-y-1.5 text-gray-800">
+                          {previewAfternoonLines.map((line, i) => (
+                            <li key={i} className="flex gap-2">
+                              <span className="font-bold text-[#1a2744] shrink-0">
+                                {i + 1}.
+                              </span>
+                              <span className="break-keep">
+                                <HighlightedText
+                                  text={line}
+                                  terms={composerHighlightTerms}
+                                />
+                              </span>
+                            </li>
+                          ))}
+                        </ol>
+                      ) : (
+                        <p className="text-gray-700 text-sm">
+                          {newAfternoonPreacher.trim()
+                            ? `설교: ${newAfternoonPreacher}`
+                            : "오후 예배 순서"}
+                        </p>
+                      )}
+                    </div>
                   )}
                 </div>
 
@@ -1495,6 +1760,13 @@ export function AdminBulletinStudio({
                     scripture: bul.scripture,
                     preacher: bul.preacher ?? "",
                     worshipOrderText: (bul.worshipOrder ?? []).join("\n"),
+                    afternoonTime: bul.afternoonTime ?? "",
+                    afternoonSermonTitle: bul.afternoonSermonTitle ?? "",
+                    afternoonScripture: bul.afternoonScripture ?? "",
+                    afternoonPreacher: bul.afternoonPreacher ?? "",
+                    afternoonWorshipOrderText: (
+                      bul.afternoonWorshipOrder ?? []
+                    ).join("\n"),
                     churchNews: bulParts.churchNews,
                     scheduleTitle: bulParts.scheduleTitle,
                     churchSchedule: bulParts.churchSchedule,
@@ -1538,6 +1810,13 @@ export function AdminBulletinStudio({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5 shrink-0 pl-6 sm:pl-0">
+                      {((bul.afternoonWorshipOrder &&
+                        bul.afternoonWorshipOrder.length > 0) ||
+                        Boolean(bul.afternoonSermonTitle)) && (
+                        <span className="px-2 py-0.5 rounded bg-[#F4F6FA] text-[#1a2744] text-[11px] font-semibold">
+                          오후
+                        </span>
+                      )}
                       {bulParts.churchNews.trim().length > 0 && (
                         <span className="px-2 py-0.5 rounded bg-gray-100 text-gray-600 text-[11px] font-semibold">
                           소식
@@ -1758,32 +2037,154 @@ export function AdminBulletinStudio({
                       </div>
 
                       <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 items-start">
-                        <div className="rounded-xl border border-gray-200 bg-white p-3.5 space-y-1.5">
-                          <label className="block text-xs font-extrabold text-[#1a2744]">
-                            예배 순서
-                          </label>
-                          <textarea
-                            rows={12}
-                            lang="ko"
-                            spellCheck={true}
-                            value={(bul.worshipOrder ?? []).join("\n")}
-                            onChange={(e) =>
-                              onUpdateBulletins(
-                                bulletins.map((b) =>
-                                  b.id === bul.id
-                                    ? {
-                                        ...b,
-                                        worshipOrder:
-                                          e.target.value.length > 0
-                                            ? e.target.value.split("\n")
-                                            : undefined,
-                                      }
-                                    : b
+                        <div className="space-y-2.5">
+                          <div className="rounded-xl border border-gray-200 bg-white p-3.5 space-y-1.5">
+                            <label className="block text-xs font-extrabold text-[#1a2744]">
+                              주일 대예배 순서
+                            </label>
+                            <textarea
+                              rows={10}
+                              lang="ko"
+                              spellCheck={true}
+                              value={(bul.worshipOrder ?? []).join("\n")}
+                              onChange={(e) =>
+                                onUpdateBulletins(
+                                  bulletins.map((b) =>
+                                    b.id === bul.id
+                                      ? {
+                                          ...b,
+                                          worshipOrder:
+                                            e.target.value.length > 0
+                                              ? e.target.value.split("\n")
+                                              : undefined,
+                                        }
+                                      : b
+                                  )
                                 )
-                              )
-                            }
-                            className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm leading-relaxed"
-                          />
+                              }
+                              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm leading-relaxed"
+                            />
+                          </div>
+
+                          <div className="rounded-xl border border-[#1a2744]/25 bg-white p-3.5 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <label className="text-xs font-extrabold text-[#1a2744]">
+                                주일 오후 예배
+                              </label>
+                              <input
+                                type="text"
+                                lang="ko"
+                                spellCheck={true}
+                                aria-label="오후 예배 시간"
+                                value={bul.afternoonTime ?? ""}
+                                placeholder="예: 오후 1시 30분"
+                                onChange={(e) =>
+                                  onUpdateBulletins(
+                                    bulletins.map((b) =>
+                                      b.id === bul.id
+                                        ? {
+                                            ...b,
+                                            afternoonTime:
+                                              e.target.value || undefined,
+                                          }
+                                        : b
+                                    )
+                                  )
+                                }
+                                className="w-40 rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-1 text-xs font-bold text-[#1a2744] focus:bg-white focus:border-[#2E7D32] focus:outline-none"
+                              />
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                              <input
+                                type="text"
+                                lang="ko"
+                                spellCheck={true}
+                                value={bul.afternoonSermonTitle ?? ""}
+                                placeholder="오후 말씀 제목"
+                                onChange={(e) =>
+                                  onUpdateBulletins(
+                                    bulletins.map((b) =>
+                                      b.id === bul.id
+                                        ? {
+                                            ...b,
+                                            afternoonSermonTitle:
+                                              e.target.value || undefined,
+                                          }
+                                        : b
+                                    )
+                                  )
+                                }
+                                className="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-bold"
+                              />
+                              <input
+                                type="text"
+                                lang="ko"
+                                spellCheck={true}
+                                value={bul.afternoonScripture ?? ""}
+                                placeholder="오후 성경 본문"
+                                onChange={(e) =>
+                                  onUpdateBulletins(
+                                    bulletins.map((b) =>
+                                      b.id === bul.id
+                                        ? {
+                                            ...b,
+                                            afternoonScripture:
+                                              e.target.value || undefined,
+                                          }
+                                        : b
+                                    )
+                                  )
+                                }
+                                className="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs"
+                              />
+                              <input
+                                type="text"
+                                lang="ko"
+                                spellCheck={true}
+                                value={bul.afternoonPreacher ?? ""}
+                                placeholder="오후 설교자"
+                                onChange={(e) =>
+                                  onUpdateBulletins(
+                                    bulletins.map((b) =>
+                                      b.id === bul.id
+                                        ? {
+                                            ...b,
+                                            afternoonPreacher:
+                                              e.target.value || undefined,
+                                          }
+                                        : b
+                                    )
+                                  )
+                                }
+                                className="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs"
+                              />
+                            </div>
+                            <textarea
+                              rows={5}
+                              lang="ko"
+                              spellCheck={true}
+                              value={(bul.afternoonWorshipOrder ?? []).join(
+                                "\n"
+                              )}
+                              placeholder={"설교 — 신점일 담임목사\n찬송\n기도\n성경 — 여호수아 11:1-9\n말씀 — “말 뒷발의 힘줄을 끊고”"}
+                              onChange={(e) =>
+                                onUpdateBulletins(
+                                  bulletins.map((b) =>
+                                    b.id === bul.id
+                                      ? {
+                                          ...b,
+                                          afternoonWorshipOrder:
+                                            e.target.value.trim().length > 0
+                                              ? e.target.value.split("\n")
+                                              : undefined,
+                                        }
+                                      : b
+                                  )
+                                )
+                              }
+                              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm leading-relaxed"
+                            />
+                          </div>
                         </div>
 
                         <div className="space-y-2.5">

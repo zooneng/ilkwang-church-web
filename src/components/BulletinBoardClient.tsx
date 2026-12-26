@@ -236,6 +236,13 @@ export function BulletinBoardClient({
         b.scripture.toLowerCase().includes(q) ||
         (b.preacher ?? "").toLowerCase().includes(q) ||
         (b.worshipOrder ?? []).some((step) => step.toLowerCase().includes(q)) ||
+        (b.afternoonTime ?? "").toLowerCase().includes(q) ||
+        (b.afternoonSermonTitle ?? "").toLowerCase().includes(q) ||
+        (b.afternoonScripture ?? "").toLowerCase().includes(q) ||
+        (b.afternoonPreacher ?? "").toLowerCase().includes(q) ||
+        (b.afternoonWorshipOrder ?? []).some((step) =>
+          step.toLowerCase().includes(q)
+        ) ||
         (b.celebrations ?? []).some((item) => item.toLowerCase().includes(q)) ||
         (b.churchNews ?? "").toLowerCase().includes(q) ||
         (b.churchSchedule ?? "").toLowerCase().includes(q) ||
@@ -281,12 +288,31 @@ export function BulletinBoardClient({
   const hasWorshipOrder = Boolean(
     activeBulletin?.worshipOrder && activeBulletin.worshipOrder.length > 0
   );
+  const hasAfternoonOrder = Boolean(
+    activeBulletin?.afternoonWorshipOrder &&
+      activeBulletin.afternoonWorshipOrder.length > 0
+  );
+  const hasAfternoonMessage = Boolean(
+    activeBulletin?.afternoonSermonTitle?.trim() ||
+      activeBulletin?.afternoonScripture?.trim()
+  );
+  const hasAfternoonSection = Boolean(
+    hasAfternoonOrder ||
+      hasAfternoonMessage ||
+      activeBulletin?.afternoonPreacher?.trim()
+  );
+  const hasLeftColumn = hasWorshipOrder || hasAfternoonSection;
   const hasNews = newsBlocks.length > 0;
   const hasSchedule = scheduleBlocks.length > 0;
   const hasCelebrations = celebrationRows.length > 0;
   const hasRightColumn = hasNews || hasSchedule || hasCelebrations;
   const hasStandingMark = Boolean(
     activeBulletin?.worshipOrder?.some((step) => step.trim().startsWith("※"))
+  );
+  const hasAfternoonStandingMark = Boolean(
+    activeBulletin?.afternoonWorshipOrder?.some((step) =>
+      step.trim().startsWith("※")
+    )
   );
 
   return (
@@ -313,7 +339,7 @@ export function BulletinBoardClient({
       {activeBulletin && (
         <article
           id="bulletin-reader-panel"
-          className="bg-white rounded-2xl border border-[#2E7D32]/30 shadow-xs overflow-hidden"
+          className="scroll-mt-36 bg-white rounded-2xl border border-[#2E7D32]/30 shadow-xs overflow-hidden"
         >
           {/* Top Navy/Green Header */}
           <div className="bg-[#1a2744] text-white px-6 sm:px-8 py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -351,54 +377,169 @@ export function BulletinBoardClient({
           </div>
 
           <div className="p-6 sm:p-8 space-y-6">
-            {/* Pulpit Message Highlight */}
-            <div className="rounded-2xl bg-[#F8FAF8] border border-[#2E7D32]/20 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <span className="text-xs font-extrabold text-[#2E7D32] uppercase tracking-wider">
-                  주일 강단 말씀
-                </span>
-                <p className="text-lg sm:text-xl font-black text-[#1a2744] break-keep">
-                  &ldquo;{activeBulletin.sermonTitle}&rdquo;
-                </p>
-                <p className="text-sm text-gray-600 font-semibold">
-                  성경 본문: {activeBulletin.scripture}
-                  {activeBulletin.preacher
-                    ? ` · 설교: ${activeBulletin.preacher}`
-                    : ""}
-                </p>
-              </div>
-            </div>
+            {/* Pulpit Message Highlight (Morning + Afternoon when afternoon sermon is present) */}
+            {hasAfternoonMessage ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="rounded-2xl bg-[#F8FAF8] border border-[#2E7D32]/20 p-5 space-y-1.5">
+                  <span className="text-xs font-extrabold text-[#2E7D32] uppercase tracking-wider">
+                    주일 대예배 말씀
+                  </span>
+                  <p className="text-lg sm:text-xl font-black text-[#1a2744] break-keep">
+                    &ldquo;{activeBulletin.sermonTitle}&rdquo;
+                  </p>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-600 font-semibold">
+                    <span>성경 본문: {activeBulletin.scripture}</span>
+                    {activeBulletin.preacher && (
+                      <span>설교: {activeBulletin.preacher}</span>
+                    )}
+                  </div>
+                </div>
 
-            {/* Worship Order + Announcements & Celebrations */}
-            {(hasWorshipOrder || hasRightColumn) && (
+                <div className="rounded-2xl bg-[#F4F6FA] border border-[#1a2744]/20 p-5 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-[#1a2744] uppercase tracking-wider">
+                      주일 오후 예배 말씀
+                    </span>
+                    {activeBulletin.afternoonTime && (
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#1a2744]/10 text-[#1a2744] text-xs font-bold">
+                        {activeBulletin.afternoonTime}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-lg sm:text-xl font-black text-[#1a2744] break-keep">
+                    {activeBulletin.afternoonSermonTitle ? (
+                      <>&ldquo;{activeBulletin.afternoonSermonTitle}&rdquo;</>
+                    ) : (
+                      "주일 오후 예배"
+                    )}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-600 font-semibold">
+                    {activeBulletin.afternoonScripture && (
+                      <span>
+                        성경 본문: {activeBulletin.afternoonScripture}
+                      </span>
+                    )}
+                    {activeBulletin.afternoonPreacher && (
+                      <span>설교: {activeBulletin.afternoonPreacher}</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-2xl bg-[#F8FAF8] border border-[#2E7D32]/20 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <span className="text-xs font-extrabold text-[#2E7D32] uppercase tracking-wider">
+                    주일 강단 말씀
+                  </span>
+                  <p className="text-lg sm:text-xl font-black text-[#1a2744] break-keep">
+                    &ldquo;{activeBulletin.sermonTitle}&rdquo;
+                  </p>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-600 font-semibold">
+                    <span>성경 본문: {activeBulletin.scripture}</span>
+                    {activeBulletin.preacher && (
+                      <span>설교: {activeBulletin.preacher}</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Worship Order (Morning + Afternoon) + Announcements & Celebrations */}
+            {(hasLeftColumn || hasRightColumn) && (
               <div className="grid grid-cols-1 lg:grid-cols-[0.94fr_1.06fr] gap-6 items-start">
-                {hasWorshipOrder && activeBulletin.worshipOrder && (
+                {hasLeftColumn && (
                   <div
-                    className={`rounded-2xl border border-gray-200 p-5 sm:p-6 space-y-3.5 ${
+                    className={`space-y-5 ${
                       !hasRightColumn ? "lg:col-span-2" : ""
                     }`}
                   >
-                    <h4 className="text-sm font-black text-[#1a2744] flex items-center gap-2 border-b border-gray-100 pb-2.5">
-                      <span className="w-2 h-2 rounded-full bg-[#2E7D32]" />
-                      <span>예배 순서</span>
-                    </h4>
-                    <ol className="space-y-2 text-sm text-gray-700">
-                      {activeBulletin.worshipOrder.map((step, idx) => (
-                        <li
-                          key={idx}
-                          className="flex items-start gap-2.5 leading-relaxed"
-                        >
-                          <span className="text-xs font-bold text-[#2E7D32] mt-0.5 w-5 shrink-0">
-                            {idx + 1}.
+                    {hasWorshipOrder && activeBulletin.worshipOrder && (
+                      <div className="rounded-2xl border border-gray-200 p-5 sm:p-6 space-y-3.5">
+                        <h4 className="text-sm font-black text-[#1a2744] flex items-center gap-2 border-b border-gray-100 pb-2.5">
+                          <span className="w-2 h-2 rounded-full bg-[#2E7D32]" />
+                          <span>
+                            {hasAfternoonSection
+                              ? "주일 대예배 순서"
+                              : "예배 순서"}
                           </span>
-                          <span className="break-keep">{step}</span>
-                        </li>
-                      ))}
-                    </ol>
-                    {hasStandingMark && (
-                      <p className="text-xs text-gray-400 pt-2 border-t border-gray-100">
-                        ※ 표시는 일어서서 드립니다.
-                      </p>
+                        </h4>
+                        <ol className="space-y-2 text-sm text-gray-700">
+                          {activeBulletin.worshipOrder.map((step, idx) => (
+                            <li
+                              key={idx}
+                              className="flex items-start gap-2.5 leading-relaxed"
+                            >
+                              <span className="text-xs font-bold text-[#2E7D32] mt-0.5 w-5 shrink-0">
+                                {idx + 1}.
+                              </span>
+                              <span className="break-keep">{step}</span>
+                            </li>
+                          ))}
+                        </ol>
+                        {hasStandingMark && (
+                          <p className="text-xs text-gray-400 pt-2 border-t border-gray-100">
+                            ※ 표시는 일어서서 드립니다.
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {hasAfternoonSection && (
+                      <div className="rounded-2xl border border-[#1a2744]/20 bg-[#FAFBFD] p-5 sm:p-6 space-y-3.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1a2744]/10 pb-2.5">
+                          <h4 className="text-sm font-black text-[#1a2744] flex items-center gap-2">
+                            <span className="w-2 h-2 rounded-full bg-[#1a2744]" />
+                            <span>주일 오후 예배</span>
+                          </h4>
+                          {activeBulletin.afternoonTime && (
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#1a2744] text-white text-xs font-bold">
+                              {activeBulletin.afternoonTime}
+                            </span>
+                          )}
+                        </div>
+
+                        {hasAfternoonOrder &&
+                        activeBulletin.afternoonWorshipOrder ? (
+                          <ol className="space-y-2 text-sm text-gray-700">
+                            {activeBulletin.afternoonWorshipOrder.map(
+                              (step, idx) => (
+                                <li
+                                  key={idx}
+                                  className="flex items-start gap-2.5 leading-relaxed"
+                                >
+                                  <span className="text-xs font-bold text-[#1a2744] mt-0.5 w-5 shrink-0">
+                                    {idx + 1}.
+                                  </span>
+                                  <span className="break-keep">{step}</span>
+                                </li>
+                              )
+                            )}
+                          </ol>
+                        ) : (
+                          <div className="space-y-1.5 text-sm text-gray-700">
+                            {activeBulletin.afternoonSermonTitle && (
+                              <p className="font-bold text-[#1a2744]">
+                                말씀: &ldquo;
+                                {activeBulletin.afternoonSermonTitle}&rdquo;
+                              </p>
+                            )}
+                            {activeBulletin.afternoonScripture && (
+                              <p>
+                                성경 본문: {activeBulletin.afternoonScripture}
+                              </p>
+                            )}
+                            {activeBulletin.afternoonPreacher && (
+                              <p>설교: {activeBulletin.afternoonPreacher}</p>
+                            )}
+                          </div>
+                        )}
+
+                        {hasAfternoonStandingMark && (
+                          <p className="text-xs text-gray-400 pt-2 border-t border-[#1a2744]/10">
+                            ※ 표시는 일어서서 드립니다.
+                          </p>
+                        )}
+                      </div>
                     )}
                   </div>
                 )}
@@ -406,7 +547,7 @@ export function BulletinBoardClient({
                 {hasRightColumn && (
                   <div
                     className={`space-y-5 ${
-                      !hasWorshipOrder ? "lg:col-span-2" : ""
+                      !hasLeftColumn ? "lg:col-span-2" : ""
                     }`}
                   >
                     {hasNews && (
@@ -659,8 +800,16 @@ export function BulletinBoardClient({
                           {item.title}
                         </span>
                         <span className="text-xs text-[#2E7D32] font-semibold">
-                          · {item.sermonTitle} ({item.scripture})
+                          {item.sermonTitle} ({item.scripture})
                         </span>
+                        {item.afternoonSermonTitle && (
+                          <span className="px-2 py-0.5 rounded-md bg-[#F4F6FA] text-[#1a2744] text-xs font-semibold">
+                            오후: {item.afternoonSermonTitle}
+                            {item.afternoonScripture
+                              ? ` (${item.afternoonScripture})`
+                              : ""}
+                          </span>
+                        )}
                       </div>
                       <span className="text-xs text-gray-400 font-medium shrink-0">
                         {item.date}

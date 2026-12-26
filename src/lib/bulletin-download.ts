@@ -52,6 +52,15 @@ export function formatBulletinAsText(
   const worshipOrder = (bul.worshipOrder ?? [])
     .map((line) => line.trim())
     .filter(Boolean);
+  const afternoonWorshipOrder = (bul.afternoonWorshipOrder ?? [])
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const hasAfternoonSection = Boolean(
+    afternoonWorshipOrder.length > 0 ||
+      bul.afternoonSermonTitle?.trim() ||
+      bul.afternoonScripture?.trim() ||
+      bul.afternoonPreacher?.trim()
+  );
   const celebrations = (bul.celebrations ?? [])
     .map((line) => line.trim())
     .filter(Boolean);
@@ -70,8 +79,32 @@ export function formatBulletinAsText(
   }
 
   if (worshipOrder.length > 0) {
-    lines.push("", "[예배 순서]");
+    lines.push(
+      "",
+      hasAfternoonSection ? "[주일 대예배 순서]" : "[예배 순서]"
+    );
     for (const row of worshipOrder) {
+      lines.push(row);
+    }
+  }
+
+  if (hasAfternoonSection) {
+    lines.push(
+      "",
+      bul.afternoonTime?.trim()
+        ? `[주일 오후 예배 — ${bul.afternoonTime.trim()}]`
+        : "[주일 오후 예배]"
+    );
+    if (bul.afternoonSermonTitle?.trim()) {
+      lines.push(`말씀 제목: ${bul.afternoonSermonTitle.trim()}`);
+    }
+    if (bul.afternoonScripture?.trim()) {
+      lines.push(`성경 본문: ${bul.afternoonScripture.trim()}`);
+    }
+    if (bul.afternoonPreacher?.trim()) {
+      lines.push(`설교자: ${bul.afternoonPreacher.trim()}`);
+    }
+    for (const row of afternoonWorshipOrder) {
       lines.push(row);
     }
   }

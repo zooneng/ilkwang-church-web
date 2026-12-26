@@ -9,6 +9,11 @@ export type BulletinFieldKey =
   | "scripture"
   | "preacher"
   | "worshipOrder"
+  | "afternoonTime"
+  | "afternoonSermonTitle"
+  | "afternoonScripture"
+  | "afternoonPreacher"
+  | "afternoonWorshipOrder"
   | "churchNews"
   | "scheduleTitle"
   | "churchSchedule"
@@ -22,6 +27,11 @@ export interface BulletinCheckInput {
   readonly scripture: string;
   readonly preacher: string;
   readonly worshipOrderText: string;
+  readonly afternoonTime?: string;
+  readonly afternoonSermonTitle?: string;
+  readonly afternoonScripture?: string;
+  readonly afternoonPreacher?: string;
+  readonly afternoonWorshipOrderText?: string;
   readonly churchNews: string;
   readonly scheduleTitle: string;
   readonly churchSchedule: string;
@@ -575,6 +585,36 @@ export function inspectBulletinDraft(
     input.worshipOrderText,
     issues
   );
+  scanFieldTextIssues(
+    "afternoonTime",
+    "오후 예배 시간",
+    input.afternoonTime ?? "",
+    issues
+  );
+  scanFieldTextIssues(
+    "afternoonSermonTitle",
+    "오후 예배 말씀",
+    input.afternoonSermonTitle ?? "",
+    issues
+  );
+  scanFieldTextIssues(
+    "afternoonScripture",
+    "오후 예배 성경 본문",
+    input.afternoonScripture ?? "",
+    issues
+  );
+  scanFieldTextIssues(
+    "afternoonPreacher",
+    "오후 예배 설교자",
+    input.afternoonPreacher ?? "",
+    issues
+  );
+  scanFieldTextIssues(
+    "afternoonWorshipOrder",
+    "오후 예배 순서",
+    input.afternoonWorshipOrderText ?? "",
+    issues
+  );
   scanFieldTextIssues("churchNews", "교회 소식", input.churchNews, issues);
   scanFieldTextIssues(
     "scheduleTitle",
@@ -618,6 +658,35 @@ function replaceInField(
       return {
         ...input,
         worshipOrderText: replaceAllLiteral(input.worshipOrderText),
+      };
+    case "afternoonTime":
+      return {
+        ...input,
+        afternoonTime: replaceAllLiteral(input.afternoonTime ?? ""),
+      };
+    case "afternoonSermonTitle":
+      return {
+        ...input,
+        afternoonSermonTitle: replaceAllLiteral(
+          input.afternoonSermonTitle ?? ""
+        ),
+      };
+    case "afternoonScripture":
+      return {
+        ...input,
+        afternoonScripture: replaceAllLiteral(input.afternoonScripture ?? ""),
+      };
+    case "afternoonPreacher":
+      return {
+        ...input,
+        afternoonPreacher: replaceAllLiteral(input.afternoonPreacher ?? ""),
+      };
+    case "afternoonWorshipOrder":
+      return {
+        ...input,
+        afternoonWorshipOrderText: replaceAllLiteral(
+          input.afternoonWorshipOrderText ?? ""
+        ),
       };
     case "churchNews":
       return { ...input, churchNews: replaceAllLiteral(input.churchNews) };

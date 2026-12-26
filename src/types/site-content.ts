@@ -113,6 +113,11 @@ export interface BulletinItem {
   readonly scripture: string;
   readonly preacher?: string;
   readonly worshipOrder?: readonly string[];
+  readonly afternoonTime?: string;
+  readonly afternoonSermonTitle?: string;
+  readonly afternoonScripture?: string;
+  readonly afternoonPreacher?: string;
+  readonly afternoonWorshipOrder?: readonly string[];
   readonly celebrations?: readonly string[];
   readonly summaryNotes?: readonly string[];
   readonly churchNews?: string;

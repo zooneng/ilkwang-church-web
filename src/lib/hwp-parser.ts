@@ -19,9 +19,42 @@ export interface ParsedBulletinDraft {
   readonly scripture: string | null;
   readonly preacher: string | null;
   readonly worshipOrder: readonly string[];
+  readonly afternoonTime: string | null;
+  readonly afternoonSermonTitle: string | null;
+  readonly afternoonScripture: string | null;
+  readonly afternoonPreacher: string | null;
+  readonly afternoonWorshipOrder: readonly string[];
   readonly celebrations: readonly string[];
   readonly fullContent: string;
   readonly rawLineCount: number;
+}
+
+interface RawBulletinTableCell {
+  readonly col: number;
+  readonly row: number;
+  readonly colSpan: number;
+  readonly rowSpan: number;
+  readonly lines: readonly string[];
+}
+
+interface RawBulletinTable {
+  readonly rows: number;
+  readonly cols: number;
+  readonly cells: readonly RawBulletinTableCell[];
+}
+
+interface MutableBulletinTableCell {
+  col: number;
+  row: number;
+  colSpan: number;
+  rowSpan: number;
+  lines: string[];
+}
+
+interface MutableBulletinTable {
+  rows: number;
+  cols: number;
+  cells: MutableBulletinTableCell[];
 }
 
 const OLE_MAGIC = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1] as const;
@@ -190,10 +223,181 @@ function extractXmlParagraphLines(xml: string): string[] {
     .filter((line) => line.length > 0);
 }
 
+function extractXmlTables(xml: string): readonly RawBulletinTable[] {
+  interface XmlTableFrame {
+    rows: number;
+    cols: number;
+    nextAutoRow: number;
+    nextAutoCol: number;
+    cells: MutableBulletinTableCell[];
+    currentCell: MutableBulletinTableCell | null;
+    pDepth: number;
+    paraChunks: string[];
+  }
+
+  const completed: RawBulletinTable[] = [];
+  const stack: XmlTableFrame[] = [];
+  const tagRe =
+    /<(\/?)(?:hp|w):(tbl|tr|tc|cellAddr|cellSpan|gridSpan|p|lineBreak|br|tab)\b([^>]*?)(\/?)>/gi;
+
+  const readIntAttr = (attrs: string, attrName: string): number | null => {
+    const m = attrs.match(
+      new RegExp(`(?:^|\\s|[a-z]+:)${attrName}\\s*=\\s*["'](\\d+)["']`, "i")
+    );
+    return m ? Number(m[1]) : null;
+  };
+
+  const flushParagraph = (frame: XmlTableFrame) => {
+    if (!frame.currentCell || frame.paraChunks.length === 0) {
+      frame.paraChunks = [];
+      return;
+    }
+    const rawText = decodeXmlEntities(
+      frame.paraChunks.join("").replace(/<[^>]+>/g, "")
+    );
+    for (const seg of rawText.split(/\r?\n/)) {
+      const cleaned = cleanExtractedLine(seg);
+      if (cleaned) {
+        frame.currentCell.lines.push(cleaned);
+      }
+    }
+    frame.paraChunks = [];
+  };
+
+  let lastIndex = 0;
+  for (const match of xml.matchAll(tagRe)) {
+    const matchIdx = match.index ?? 0;
+    const topBefore = stack[stack.length - 1];
+    if (topBefore && topBefore.pDepth > 0 && matchIdx > lastIndex) {
+      topBefore.paraChunks.push(xml.slice(lastIndex, matchIdx));
+    }
+    lastIndex = matchIdx + match[0].length;
+
+    const isClose = match[1] === "/";
+    const localTag = (match[2] ?? "").toLowerCase();
+    const attrs = match[3] ?? "";
+    const isSelfClose = match[4] === "/";
+
+    if (localTag === "tbl") {
+      if (!isClose && !isSelfClose) {
+        stack.push({
+          rows: readIntAttr(attrs, "rowCnt") ?? 0,
+          cols: readIntAttr(attrs, "colCnt") ?? 0,
+          nextAutoRow: -1,
+          nextAutoCol: 0,
+          cells: [],
+          currentCell: null,
+          pDepth: 0,
+          paraChunks: [],
+        });
+      } else if (isClose && stack.length > 0) {
+        const finished = stack.pop()!;
+        const maxCol = finished.cells.reduce(
+          (acc, c) => Math.max(acc, c.col + c.colSpan),
+          finished.cols
+        );
+        const maxRow = finished.cells.reduce(
+          (acc, c) => Math.max(acc, c.row + c.rowSpan),
+          finished.rows
+        );
+        completed.push({
+          rows: maxRow,
+          cols: maxCol,
+          cells: finished.cells,
+        });
+      }
+      continue;
+    }
+
+    const top = stack[stack.length - 1];
+    if (!top) continue;
+
+    if (localTag === "tr") {
+      if (!isClose) {
+        top.nextAutoRow += 1;
+        top.nextAutoCol = 0;
+      }
+      continue;
+    }
+
+    if (localTag === "tc") {
+      if (!isClose && !isSelfClose) {
+        top.currentCell = {
+          col: top.nextAutoCol,
+          row: Math.max(0, top.nextAutoRow),
+          colSpan: 1,
+          rowSpan: 1,
+          lines: [],
+        };
+        top.pDepth = 0;
+        top.paraChunks = [];
+      } else if (isClose && top.currentCell) {
+        flushParagraph(top);
+        top.nextAutoCol = top.currentCell.col + top.currentCell.colSpan;
+        top.cells.push(top.currentCell);
+        top.currentCell = null;
+        top.pDepth = 0;
+      }
+      continue;
+    }
+
+    if (!top.currentCell) continue;
+
+    if (localTag === "celladdr" && !isClose) {
+      const colAddr = readIntAttr(attrs, "colAddr");
+      const rowAddr = readIntAttr(attrs, "rowAddr");
+      if (colAddr !== null) top.currentCell.col = colAddr;
+      if (rowAddr !== null) top.currentCell.row = rowAddr;
+      continue;
+    }
+
+    if (localTag === "cellspan" && !isClose) {
+      const colSpan = readIntAttr(attrs, "colSpan");
+      const rowSpan = readIntAttr(attrs, "rowSpan");
+      if (colSpan !== null && colSpan > 0) top.currentCell.colSpan = colSpan;
+      if (rowSpan !== null && rowSpan > 0) top.currentCell.rowSpan = rowSpan;
+      continue;
+    }
+
+    if (localTag === "gridspan" && !isClose) {
+      const val = readIntAttr(attrs, "val");
+      if (val !== null && val > 0) top.currentCell.colSpan = val;
+      continue;
+    }
+
+    if (localTag === "p") {
+      if (!isClose && !isSelfClose) {
+        top.pDepth += 1;
+      } else if (isClose && top.pDepth > 0) {
+        top.pDepth -= 1;
+        if (top.pDepth === 0) {
+          flushParagraph(top);
+        }
+      }
+      continue;
+    }
+
+    if ((localTag === "linebreak" || localTag === "br") && top.pDepth > 0) {
+      top.paraChunks.push("\n");
+      continue;
+    }
+
+    if (localTag === "tab" && top.pDepth > 0) {
+      top.paraChunks.push("  ");
+    }
+  }
+
+  return completed;
+}
+
 function extractTextFromZipContainer(
   buf: Uint8Array,
   extHint: string
-): { readonly format: "hwpx" | "docx"; readonly lines: readonly string[] } {
+): {
+  readonly format: "hwpx" | "docx";
+  readonly lines: readonly string[];
+  readonly tables: readonly RawBulletinTable[];
+} {
   const entries = readZipEntries(buf);
 
   const hwpxSections = entries
@@ -202,19 +406,24 @@ function extractTextFromZipContainer(
 
   if (hwpxSections.length > 0) {
     const lines: string[] = [];
+    const tables: RawBulletinTable[] = [];
     for (const sec of hwpxSections) {
-      lines.push(...extractXmlParagraphLines(UTF8_DECODER.decode(sec.data)));
+      const xml = UTF8_DECODER.decode(sec.data);
+      lines.push(...extractXmlParagraphLines(xml));
+      tables.push(...extractXmlTables(xml));
     }
-    return { format: "hwpx", lines };
+    return { format: "hwpx", lines, tables };
   }
 
   const docxMain = entries.find(
     (e) => e.name.toLowerCase() === "word/document.xml"
   );
   if (docxMain) {
+    const xml = UTF8_DECODER.decode(docxMain.data);
     return {
       format: "docx",
-      lines: extractXmlParagraphLines(UTF8_DECODER.decode(docxMain.data)),
+      lines: extractXmlParagraphLines(xml),
+      tables: extractXmlTables(xml),
     };
   }
 
@@ -226,7 +435,7 @@ function extractTextFromZipContainer(
       .split(/\r?\n/)
       .map(cleanExtractedLine)
       .filter(Boolean);
-    return { format: extHint === ".docx" ? "docx" : "hwpx", lines };
+    return { format: extHint === ".docx" ? "docx" : "hwpx", lines, tables: [] };
   }
 
   throw new Error(
@@ -298,7 +507,10 @@ function decodeHwpParaText(rec: Uint8Array): string {
   return chars.join("");
 }
 
-function extractTextFromHwp5Ole(buf: Uint8Array): readonly string[] {
+function extractTextFromHwp5Ole(buf: Uint8Array): {
+  readonly lines: readonly string[];
+  readonly tables: readonly RawBulletinTable[];
+} {
   if (buf.length < 512) {
     throw new Error("손상되었거나 너무 작은 HWP 파일입니다.");
   }
@@ -527,17 +739,27 @@ function extractTextFromHwp5Ole(buf: Uint8Array): readonly string[] {
     .map(([, entry]) => entry);
 
   const extractedLines: string[] = [];
+  const extractedTables: MutableBulletinTable[] = [];
+
+  interface HwpTableStackFrame {
+    readonly level: number;
+    readonly table: MutableBulletinTable;
+    currentCellLevel: number;
+    currentCell: MutableBulletinTableCell | null;
+  }
 
   for (const secEntry of sectionEntries) {
     const rawStream = readEntryStream(secEntry);
     if (rawStream.length === 0) continue;
     const unpacked = isCompressed ? inflateRawBytes(rawStream) : rawStream;
 
+    const tableStack: HwpTableStackFrame[] = [];
     let offset = 0;
     while (offset + 4 <= unpacked.length) {
       const recHeader = readU32LE(unpacked, offset);
       offset += 4;
       const tagId = recHeader & 0x3ff;
+      const level = (recHeader >>> 10) & 0x3ff;
       let recSize = (recHeader >>> 20) & 0xfff;
       if (recSize === 0xfff) {
         if (offset + 4 > unpacked.length) break;
@@ -545,15 +767,72 @@ function extractTextFromHwp5Ole(buf: Uint8Array): readonly string[] {
         offset += 4;
       }
       if (offset + recSize > unpacked.length) break;
+      const recSlice = unpacked.subarray(offset, offset + recSize);
 
-      if (tagId === 67) {
-        const decoded = decodeHwpParaText(
-          unpacked.subarray(offset, offset + recSize)
-        );
+      while (
+        tableStack.length > 0 &&
+        level < tableStack[tableStack.length - 1]!.level
+      ) {
+        tableStack.pop();
+      }
+      const activeTop = tableStack[tableStack.length - 1];
+      if (
+        activeTop &&
+        activeTop.currentCell &&
+        (level < activeTop.currentCellLevel ||
+          (level === activeTop.currentCellLevel &&
+            (tagId === 72 || tagId === 77)))
+      ) {
+        activeTop.currentCell = null;
+      }
+
+      if (tagId === 77 && recSize >= 8) {
+        while (
+          tableStack.length > 0 &&
+          level <= tableStack[tableStack.length - 1]!.level
+        ) {
+          tableStack.pop();
+        }
+        const tbl: MutableBulletinTable = {
+          rows: readU16LE(recSlice, 4),
+          cols: readU16LE(recSlice, 6),
+          cells: [],
+        };
+        extractedTables.push(tbl);
+        tableStack.push({
+          level,
+          table: tbl,
+          currentCellLevel: -1,
+          currentCell: null,
+        });
+      } else if (tagId === 72 && recSize >= 16) {
+        const top = tableStack[tableStack.length - 1];
+        if (top && level === top.level) {
+          const cell: MutableBulletinTableCell = {
+            col: readU16LE(recSlice, 8),
+            row: readU16LE(recSlice, 10),
+            colSpan: Math.max(1, readU16LE(recSlice, 12)),
+            rowSpan: Math.max(1, readU16LE(recSlice, 14)),
+            lines: [],
+          };
+          top.table.cells.push(cell);
+          top.currentCell = cell;
+          top.currentCellLevel = level;
+        }
+      } else if (tagId === 67) {
+        const decoded = decodeHwpParaText(recSlice);
+        const top = tableStack[tableStack.length - 1];
+        const targetCell =
+          top && top.currentCell && level === top.currentCellLevel + 1
+            ? top.currentCell
+            : null;
         for (const rawLine of decoded.split(/\r?\n/)) {
           const cleaned = cleanExtractedLine(rawLine);
           if (cleaned) {
             extractedLines.push(cleaned);
+            if (targetCell) {
+              targetCell.lines.push(cleaned);
+            }
           }
         }
       }
@@ -562,7 +841,7 @@ function extractTextFromHwp5Ole(buf: Uint8Array): readonly string[] {
   }
 
   if (extractedLines.length > 0) {
-    return extractedLines;
+    return { lines: extractedLines, tables: extractedTables };
   }
 
   const prvEntry =
@@ -575,7 +854,7 @@ function extractTextFromHwp5Ole(buf: Uint8Array): readonly string[] {
       .map(cleanExtractedLine)
       .filter(Boolean);
     if (prvLines.length > 0) {
-      return prvLines;
+      return { lines: prvLines, tables: [] };
     }
   }
 
@@ -866,11 +1145,11 @@ function normalizePersonRoleString(raw: string): string | null {
   }
 
   const roleSuffixMatch = compact.match(
-    /^([가-힣]{2,4})(담임목사|원로목사|부목사|목사|강도사|전도사|선교사|장로|집사|권사|성도)$/
+    /^([가-힣]{2,4}?(?:\([A-Za-z]\))?)(담임목사|원로목사|부목사|목사|강도사|전도사|선교사|장로|집사|권사|성도|부회장|회장|청년)$/
   );
   if (roleSuffixMatch) {
-    const name = roleSuffixMatch[1];
-    const role = roleSuffixMatch[2];
+    const name = roleSuffixMatch[1]!;
+    const role = roleSuffixMatch[2]!;
     if (!ROLE_ONLY_PREFIXES.has(name)) {
       return `${name} ${role}`;
     }
@@ -1206,6 +1485,565 @@ function parseMainSundayWorshipSection(
     sermonTitle: extractedSermonTitle,
     scripture: extractedScripture,
     preacher: extractedPreacher ?? headerLeaderPreacher,
+  };
+}
+
+interface AfternoonWorshipParseResult {
+  readonly afternoonTime: string | null;
+  readonly afternoonSermonTitle: string | null;
+  readonly afternoonScripture: string | null;
+  readonly afternoonPreacher: string | null;
+  readonly afternoonWorshipOrder: readonly string[];
+}
+
+const AFTERNOON_STEP_LABELS: Readonly<Record<string, string>> = {
+  ...CANONICAL_LITURGY_STEPS,
+  성경: "성경",
+  말씀: "말씀",
+  인도: "인도",
+};
+
+function isLikelyBibleReferenceText(raw: string): boolean {
+  const cleaned = raw
+    .replace(/^[·․.•…\-_~\s]+|[·․.•…\-_~\s]+$/g, "")
+    .trim();
+  if (!cleaned) return false;
+  for (const fullBook of FULL_BIBLE_BOOKS) {
+    if (cleaned.startsWith(fullBook)) {
+      const rest = cleaned.slice(fullBook.length).trim();
+      if (!rest || /^\d/.test(rest)) return true;
+    }
+  }
+  for (const [abbr] of BIBLE_ABBREV_ENTRIES) {
+    if (new RegExp(`^${abbr}\\s*\\d`).test(cleaned)) {
+      return true;
+    }
+  }
+  return /\d{1,3}\s*:\s*\d{1,3}/.test(cleaned);
+}
+
+function stripLeaderDots(value: string): string {
+  return value.replace(/^[·․.•…\-_~\s]+|[·․.•…\-_~\s]+$/g, "").trim();
+}
+
+function isPureLeaderDots(value: string): boolean {
+  return /^[·․.•…\-_~\s]+$/.test(value);
+}
+
+function formatAfternoonHeaderLine(lines: readonly string[]): {
+  readonly displayTime: string | null;
+  readonly fallbackPreacher: string | null;
+} {
+  let serviceSubtitle: string | null = null;
+  let timePart: string | null = null;
+  let presiderPart: string | null = null;
+  let fallbackPreacher: string | null = null;
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    const angleMatch = trimmed.match(/^<\s*([^<>]+?)\s*>$/);
+    if (angleMatch) {
+      serviceSubtitle = angleMatch[1]!
+        .replace(/[·․•]/g, ", ")
+        .replace(/\s+/g, " ")
+        .trim();
+      continue;
+    }
+
+    const presiderMatch = trimmed.match(
+      /^(.*?)\s*(?:사\s*회|인\s*도)\s*[:：]\s*(.+)$/
+    );
+    if (presiderMatch) {
+      const leftTime = presiderMatch[1]!.trim();
+      const rawPresider = presiderMatch[2]!.trim();
+      const normPresider =
+        normalizePersonRoleString(rawPresider) ?? rawPresider;
+      presiderPart = `사회: ${normPresider}`;
+      if (/(?:담임목사|원로목사|부목사|목사|강도사|전도사)$/.test(normPresider)) {
+        fallbackPreacher = normPresider;
+      }
+      if (leftTime) {
+        timePart = leftTime
+          .replace(/오후\s*(\d)/, "오후 $1")
+          .replace(/\s+/g, " ")
+          .trim();
+      }
+      continue;
+    }
+
+    if (/(?:오후|낮)\s*\d/.test(trimmed)) {
+      timePart = trimmed
+        .replace(/오후\s*(\d)/, "오후 $1")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+  }
+
+  const parts: string[] = [];
+  if (serviceSubtitle) parts.push(serviceSubtitle);
+  if (timePart) parts.push(timePart);
+  let displayTime = parts.length > 0 ? parts.join(", ") : null;
+  if (presiderPart) {
+    displayTime = displayTime
+      ? `${displayTime} (${presiderPart})`
+      : presiderPart;
+  }
+
+  return { displayTime, fallbackPreacher };
+}
+
+function isAfternoonHeaderKey(key: string): boolean {
+  return (
+    key === "주일오후예배" ||
+    key === "오후예배" ||
+    key === "오후찬양예배" ||
+    key.startsWith("주일오후예배")
+  );
+}
+
+function isMidweekRightHeaderKey(key: string): boolean {
+  return (
+    key === "주중기도회" ||
+    key === "수요기도회" ||
+    key === "수요예배" ||
+    key === "주중예배" ||
+    key.startsWith("수요기도회") ||
+    key.startsWith("주중기도회")
+  );
+}
+
+function isAfternoonTableStopKey(key: string): boolean {
+  return (
+    key.startsWith("다음주기도") ||
+    key.startsWith("다음주특송") ||
+    key.startsWith("다음주봉헌") ||
+    key.startsWith("표는일어나") ||
+    key.startsWith("말씀묵상") ||
+    key.startsWith("마을성경공부") ||
+    key.startsWith("마을모임현황") ||
+    key === "교회소식" ||
+    key === "봉사위원" ||
+    key === "성경통독" ||
+    key === "섬기는이들" ||
+    key === "예배시간안내"
+  );
+}
+
+function parseAfternoonWorshipFromTables(
+  tables: readonly RawBulletinTable[]
+): AfternoonWorshipParseResult | null {
+  for (const table of tables) {
+    if (table.cells.length < 4) continue;
+    const row0Cells = table.cells
+      .filter((c) => c.row === 0 && c.lines.length > 0)
+      .sort((a, b) => a.col - b.col);
+    if (row0Cells.length === 0) continue;
+
+    // Exclude "예배시간안내" 4-row schedule tables where row 0 is "주일1부예배"
+    const firstRow0Key = compactSectionKey(row0Cells[0]!.lines.join(""));
+    const afternoonHeaderCell = row0Cells.find((c) =>
+      isAfternoonHeaderKey(compactSectionKey(c.lines.join("")))
+    );
+    if (!afternoonHeaderCell || firstRow0Key.includes("1부")) {
+      continue;
+    }
+
+    const rightHeaderCell = row0Cells.find(
+      (c) =>
+        c.col > afternoonHeaderCell.col &&
+        isMidweekRightHeaderKey(compactSectionKey(c.lines.join("")))
+    );
+
+    let afternoonColLimit = table.cols;
+    if (rightHeaderCell) {
+      const row1LeftCell = table.cells.find(
+        (c) =>
+          c.row === 1 &&
+          c.col === 0 &&
+          c.colSpan >= 2 &&
+          c.colSpan < table.cols
+      );
+      afternoonColLimit = row1LeftCell
+        ? row1LeftCell.col + row1LeftCell.colSpan
+        : rightHeaderCell.col;
+    }
+
+    const byRow = new Map<number, RawBulletinTableCell[]>();
+    for (const cell of table.cells) {
+      if (cell.row === 0) continue;
+      if (cell.col >= afternoonColLimit) continue;
+      const list = byRow.get(cell.row);
+      if (list) {
+        list.push(cell);
+      } else {
+        byRow.set(cell.row, [cell]);
+      }
+    }
+
+    const sortedRowNums = [...byRow.keys()].sort((a, b) => a - b);
+    const activeRows: {
+      readonly row: number;
+      readonly tokens: readonly string[];
+      readonly maxColSpan: number;
+    }[] = [];
+
+    for (const rNum of sortedRowNums) {
+      const rowCells = byRow.get(rNum)!.sort((a, b) => a.col - b.col);
+      const maxColSpan = rowCells.reduce(
+        (acc, c) => Math.max(acc, c.col + c.colSpan),
+        0
+      );
+      if (rightHeaderCell && maxColSpan > afternoonColLimit) {
+        break;
+      }
+
+      const tokens: string[] = [];
+      let shouldStop = false;
+      for (const cell of rowCells) {
+        for (const rawLine of cell.lines) {
+          if (isTypoNoiseFragment(rawLine) || isPureLeaderDots(rawLine)) {
+            continue;
+          }
+          const key = compactSectionKey(rawLine);
+          if (isAfternoonTableStopKey(key)) {
+            shouldStop = true;
+            break;
+          }
+          const stripped = stripLeaderDots(rawLine);
+          if (stripped) {
+            tokens.push(stripped);
+          }
+        }
+        if (shouldStop) break;
+      }
+      if (shouldStop) break;
+      if (tokens.length > 0) {
+        activeRows.push({ row: rNum, tokens, maxColSpan });
+      }
+    }
+
+    if (activeRows.length === 0) continue;
+
+    let afternoonTime: string | null = null;
+    let afternoonSermonTitle: string | null = null;
+    let afternoonScripture: string | null = null;
+    let afternoonPreacher: string | null = null;
+    let fallbackPreacher: string | null = null;
+    let pendingSubheader: string | null = null;
+    let pendingMisplacedSermonTitle: string | null = null;
+    const order: string[] = [];
+
+    let idx = 0;
+    const firstTokens = activeRows[0]!.tokens;
+    if (
+      firstTokens.some(
+        (t) =>
+          /(?:오후|낮)\s*\d/.test(t) ||
+          /(?:사\s*회|인\s*도)\s*[:：]/.test(t) ||
+          /^<[^<>]+>$/.test(t)
+      )
+    ) {
+      const hdr = formatAfternoonHeaderLine(firstTokens);
+      afternoonTime = hdr.displayTime;
+      fallbackPreacher = hdr.fallbackPreacher;
+      idx = 1;
+    }
+
+    while (idx < activeRows.length) {
+      const cur = activeRows[idx]!;
+      const first = cur.tokens[0]!;
+      const firstKey = compactSectionKey(first);
+
+      // Subheaders in 2013 template: "경배와 찬양", "경배와 기도", "경배와 말씀"
+      if (
+        cur.tokens.length === 1 &&
+        (firstKey === "경배와찬양" ||
+          firstKey === "경배와기도" ||
+          firstKey === "경배와말씀")
+      ) {
+        pendingSubheader = first.replace(/\s+/g, " ").trim();
+        idx += 1;
+        continue;
+      }
+
+      const stepLabel = AFTERNOON_STEP_LABELS[firstKey];
+      if (stepLabel) {
+        const rest = cur.tokens.slice(1);
+
+        if (firstKey === "인도" && pendingSubheader === "경배와 찬양") {
+          const rawVal = rest.join(" ").trim();
+          const normVal = normalizePersonRoleString(rawVal) ?? rawVal;
+          order.push(
+            normVal ? `경배와 찬양 — 인도: ${normVal}` : "경배와 찬양"
+          );
+          pendingSubheader = null;
+          idx += 1;
+          continue;
+        }
+
+        pendingSubheader = null;
+
+        if (firstKey === "설교" || firstKey === "말씀선포") {
+          const rawRight = rest.join(" ").trim();
+          const normWho = normalizePersonRoleString(rawRight);
+          if (normWho && !afternoonPreacher) {
+            afternoonPreacher = normWho;
+          }
+
+          // Check if next row in 2013 template is a standalone quoted sermon title row
+          let nextSermonTitle: string | null = null;
+          const nextRow = activeRows[idx + 1];
+          if (nextRow && nextRow.tokens.length === 1) {
+            const nextCand = nextRow.tokens[0]!;
+            const nextKey = compactSectionKey(nextCand);
+            if (
+              !AFTERNOON_STEP_LABELS[nextKey] &&
+              nextKey !== "경배와찬양" &&
+              nextKey !== "경배와기도" &&
+              nextKey !== "경배와말씀" &&
+              !isAfternoonTableStopKey(nextKey)
+            ) {
+              nextSermonTitle = stripOuterQuotes(nextCand);
+              idx += 1;
+            }
+          }
+
+          if (nextSermonTitle) {
+            if (!afternoonSermonTitle) {
+              afternoonSermonTitle = nextSermonTitle;
+            }
+            const whoDisplay = normWho ?? rawRight;
+            order.push(
+              whoDisplay
+                ? `설교 — “${nextSermonTitle}” (${whoDisplay})`
+                : `설교 — “${nextSermonTitle}”`
+            );
+          } else {
+            const rhs = normWho ?? rawRight;
+            order.push(rhs ? `설교 — ${rhs}` : "설교");
+          }
+          idx += 1;
+          continue;
+        }
+
+        if (
+          firstKey === "성경" ||
+          firstKey === "성경봉독" ||
+          firstKey === "말씀봉독"
+        ) {
+          if (rest.length === 0) {
+            order.push(stepLabel);
+          } else {
+            const rawRef = rest[0]!;
+            const extraReader =
+              rest.length >= 2
+                ? (normalizePersonRoleString(rest.slice(1).join(" ")) ??
+                  rest.slice(1).join(" ").trim())
+                : null;
+            if (isLikelyBibleReferenceText(rawRef)) {
+              const normRef = normalizeBibleReference(rawRef);
+              if (!afternoonScripture && normRef.headerScripture) {
+                afternoonScripture = normRef.headerScripture;
+              }
+              order.push(
+                extraReader
+                  ? `${stepLabel} — ${normRef.orderDisplay} (${extraReader})`
+                  : `${stepLabel} — ${normRef.orderDisplay}`
+              );
+            } else {
+              // Non-scripture title typed into Scripture cell while 말씀 cell is blank (e.g. 2026-03-15..04-05)
+              pendingMisplacedSermonTitle = stripOuterQuotes(rawRef);
+              order.push(stepLabel);
+            }
+          }
+          idx += 1;
+          continue;
+        }
+
+        if (firstKey === "말씀") {
+          const rawTitle = rest.join(" ").trim();
+          const cleanTitle = rawTitle
+            ? stripOuterQuotes(rawTitle)
+            : pendingMisplacedSermonTitle;
+          pendingMisplacedSermonTitle = null;
+          if (cleanTitle) {
+            if (!afternoonSermonTitle) {
+              afternoonSermonTitle = cleanTitle;
+            }
+            order.push(`말씀 — “${cleanTitle}”`);
+          } else {
+            order.push("말씀");
+          }
+          idx += 1;
+          continue;
+        }
+
+        // Generic step (찬송, 기도, 특송, 찬양, 축도, etc.)
+        if (rest.length === 0) {
+          order.push(stepLabel);
+        } else {
+          const rawVal = rest.join(" ").trim();
+          const normVal = normalizePersonRoleString(rawVal) ?? rawVal;
+          order.push(`${stepLabel} — ${normVal}`);
+        }
+        idx += 1;
+        continue;
+      }
+
+      // Special non-standard afternoon event row (e.g. "<교사·마을장 세미나>", "부활절 영화 상영 / “철가방 우수씨”")
+      pendingSubheader = null;
+      const angleSpecial = first.match(/^<\s*([^<>]+?)\s*>$/);
+      if (angleSpecial) {
+        const cleanSpecial = angleSpecial[1]!
+          .replace(/[·․•]/g, ", ")
+          .replace(/\s+/g, " ")
+          .trim();
+        order.push(`특강 — ${cleanSpecial}`);
+      } else if (cur.tokens.length >= 2) {
+        const titlePart = stripOuterQuotes(cur.tokens.slice(1).join(" "));
+        const combined = `${first} (“${titlePart}”)`;
+        if (!afternoonSermonTitle) {
+          afternoonSermonTitle = `${first}: ${titlePart}`;
+        }
+        order.push(combined);
+      } else {
+        const cleanSingle = stripOuterQuotes(first);
+        if (cleanSingle) {
+          order.push(cleanSingle);
+        }
+      }
+      idx += 1;
+    }
+
+    if (pendingMisplacedSermonTitle && !afternoonSermonTitle) {
+      afternoonSermonTitle = pendingMisplacedSermonTitle;
+      order.push(`말씀 — “${pendingMisplacedSermonTitle}”`);
+    }
+
+    if (
+      order.length > 0 ||
+      afternoonSermonTitle ||
+      afternoonScripture ||
+      afternoonPreacher
+    ) {
+      return {
+        afternoonTime,
+        afternoonSermonTitle,
+        afternoonScripture,
+        afternoonPreacher: afternoonPreacher ?? fallbackPreacher,
+        afternoonWorshipOrder: order.slice(0, 20),
+      };
+    }
+  }
+
+  return null;
+}
+
+function parseAfternoonWorshipFromLines(
+  deduped: readonly string[]
+): AfternoonWorshipParseResult {
+  let startIdx = -1;
+  for (let i = 0; i < deduped.length; i += 1) {
+    const key = compactSectionKey(deduped[i]!);
+    if (isAfternoonHeaderKey(key)) {
+      // Skip "주일오후예배 | 오후 2:00" inside "예배시간안내" summary box
+      const prevKeys = deduped
+        .slice(Math.max(0, i - 6), i)
+        .map((l) => compactSectionKey(l));
+      if (prevKeys.some((k) => k === "예배시간안내" || k.includes("1부예배"))) {
+        continue;
+      }
+      startIdx = i;
+      break;
+    }
+  }
+
+  if (startIdx < 0) {
+    return {
+      afternoonTime: null,
+      afternoonSermonTitle: null,
+      afternoonScripture: null,
+      afternoonPreacher: null,
+      afternoonWorshipOrder: [],
+    };
+  }
+
+  let afternoonTime: string | null = null;
+  let afternoonSermonTitle: string | null = null;
+  let afternoonScripture: string | null = null;
+  let afternoonPreacher: string | null = null;
+  const order: string[] = [];
+
+  let i = startIdx + 1;
+  while (i < deduped.length) {
+    const line = deduped[i]!.trim();
+    const key = compactSectionKey(line);
+    if (
+      isAfternoonTableStopKey(key) ||
+      isMidweekRightHeaderKey(key) ||
+      key.startsWith("금요기도회") ||
+      key.startsWith("새벽기도회")
+    ) {
+      break;
+    }
+
+    if (!afternoonTime && /(?:오후|낮)\s*\d/.test(line) && order.length === 0) {
+      const hdr = formatAfternoonHeaderLine([line]);
+      afternoonTime = hdr.displayTime;
+      if (hdr.fallbackPreacher) {
+        afternoonPreacher = hdr.fallbackPreacher;
+      }
+      i += 1;
+      continue;
+    }
+
+    const inlineMatch = line.match(
+      /^([가-힣\s]{2,10}?)\s*[/|:：—–-]\s*(.+)$/
+    );
+    if (inlineMatch) {
+      const stepKey = compactSectionKey(inlineMatch[1]!);
+      const stepLabel = AFTERNOON_STEP_LABELS[stepKey];
+      if (stepLabel) {
+        const rhs = inlineMatch[2]!.trim();
+        if (stepKey === "설교" || stepKey === "말씀선포") {
+          const who = normalizePersonRoleString(rhs);
+          if (who) {
+            afternoonPreacher = afternoonPreacher ?? who;
+            order.push(`설교 — ${who}`);
+          } else {
+            const cleanT = stripOuterQuotes(rhs);
+            afternoonSermonTitle = afternoonSermonTitle ?? cleanT;
+            order.push(`설교 — “${cleanT}”`);
+          }
+        } else if (
+          stepKey === "성경" ||
+          stepKey === "성경봉독" ||
+          stepKey === "말씀봉독"
+        ) {
+          const norm = normalizeBibleReference(rhs);
+          afternoonScripture = afternoonScripture ?? norm.headerScripture;
+          order.push(`${stepLabel} — ${norm.orderDisplay}`);
+        } else if (stepKey === "말씀") {
+          const cleanT = stripOuterQuotes(rhs);
+          afternoonSermonTitle = afternoonSermonTitle ?? cleanT;
+          order.push(`말씀 — “${cleanT}”`);
+        } else {
+          order.push(`${stepLabel} — ${normalizePersonRoleString(rhs) ?? rhs}`);
+        }
+        i += 1;
+        continue;
+      }
+    }
+
+    i += 1;
+  }
+
+  return {
+    afternoonTime,
+    afternoonSermonTitle,
+    afternoonScripture,
+    afternoonPreacher,
+    afternoonWorshipOrder: order.slice(0, 20),
   };
 }
 
@@ -1665,7 +2503,8 @@ const FALLBACK_LITURGY_KEYWORD_RE =
 export function extractBulletinDraftFromLines(
   lines: readonly string[],
   fileName: string,
-  format: "hwp" | "hwpx" | "docx" | "txt"
+  format: "hwp" | "hwpx" | "docx" | "txt",
+  tables: readonly RawBulletinTable[] = []
 ): ParsedBulletinDraft {
   const deduped: string[] = [];
   for (const raw of lines) {
@@ -1845,7 +2684,12 @@ export function extractBulletinDraftFromLines(
     }
   }
 
-  // 3. Extract Announcements ("교회 소식" / 광고 내용) and Celebrations ("축하합니다")
+  // 3. Parse Sunday Afternoon Worship section ("주 일 오 후 예 배" / "오후예배")
+  const afternoonWorship =
+    parseAfternoonWorshipFromTables(tables) ??
+    parseAfternoonWorshipFromLines(deduped);
+
+  // 4. Extract Announcements ("교회 소식" / 광고 내용) and Celebrations ("축하합니다")
   const { announcements, celebrations } = extractAnnouncementsAndCelebrations(
     deduped,
     detectedDate
@@ -1868,6 +2712,11 @@ export function extractBulletinDraftFromLines(
     scripture: detectedScripture,
     preacher: detectedPreacher,
     worshipOrder,
+    afternoonTime: afternoonWorship.afternoonTime,
+    afternoonSermonTitle: afternoonWorship.afternoonSermonTitle,
+    afternoonScripture: afternoonWorship.afternoonScripture,
+    afternoonPreacher: afternoonWorship.afternoonPreacher,
+    afternoonWorshipOrder: afternoonWorship.afternoonWorshipOrder,
     celebrations,
     fullContent,
     rawLineCount: deduped.length,
@@ -1881,13 +2730,13 @@ export function parseBulletinFileBuffer(
   const ext = fileName.toLowerCase().match(/\.[^.]+$/)?.[0] ?? "";
 
   if (startsWith(buf, ZIP_LOCAL_MAGIC)) {
-    const { format, lines } = extractTextFromZipContainer(buf, ext);
-    return extractBulletinDraftFromLines(lines, fileName, format);
+    const { format, lines, tables } = extractTextFromZipContainer(buf, ext);
+    return extractBulletinDraftFromLines(lines, fileName, format, tables);
   }
 
   if (startsWith(buf, OLE_MAGIC)) {
-    const lines = extractTextFromHwp5Ole(buf);
-    return extractBulletinDraftFromLines(lines, fileName, "hwp");
+    const { lines, tables } = extractTextFromHwp5Ole(buf);
+    return extractBulletinDraftFromLines(lines, fileName, "hwp", tables);
   }
 
   if (ext === ".txt") {
